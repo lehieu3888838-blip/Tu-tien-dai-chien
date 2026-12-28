@@ -971,6 +971,24 @@ function ninja(p, idx, isEnemy){
   x.restore();
 }
 
+/* Nhãn có mũi tên chỉ thẳng xuống đầu từng nhân vật. */
+function drawBattleMarkers(items){
+  for(const it of items){
+    const o=it.o; if(!o) continue;
+    const px=o.x, py=o.y-(o.j||0)-(it.boss?205:174);
+    const label=it.label, color=it.color;
+    x.save(); x.textAlign='center'; x.textBaseline='middle';
+    x.font='900 13px system-ui';
+    const w=Math.max(58,x.measureText(label).width+20), h=23;
+    x.fillStyle='#07111ee8'; x.strokeStyle=color; x.lineWidth=2;
+    x.beginPath(); x.roundRect(px-w/2,py-h/2,w,h,8); x.fill(); x.stroke();
+    x.fillStyle=color; x.fillText(label,px,py+.5);
+    x.beginPath(); x.moveTo(px-6,py+h/2-1); x.lineTo(px,py+h/2+8); x.lineTo(px+6,py+h/2-1);
+    x.closePath(); x.fillStyle=color; x.fill();
+    x.restore();
+  }
+}
+
 /* ===== ON-SCREEN HUD: avatar, name, health, energy, speed ===== */
 function drawHud(){
   [[player,ci,false],[foe,ni,true]].forEach(([o,idx,right])=>{
@@ -1720,6 +1738,11 @@ function draw(now){
   drawGhosts();
   hero(player,ci,false);
   { const k=chars[ni].boss?1.28:1; x.save(); x.translate(foe.x,foe.y); x.scale(k,k); x.translate(-foe.x,-foe.y); hero(foe,ni,true); x.restore(); }
+  // Nhãn định danh nổi trên đầu nhân vật: xanh lá = bạn, đỏ = kẻ địch.
+  drawBattleMarkers([
+    {o:player,label:'Bạn',color:'#22c55e'},
+    {o:foe,label:chars[ni].boss?'BOSS · Kẻ địch':'Kẻ địch',color:'#ef4444',boss:!!chars[ni].boss}
+  ]);
   bossHazards();
 
   // ===== CUTSCENE OVERLAY =====
@@ -3483,12 +3506,19 @@ function roomFrame(){
     const k=f.boss?1.28:1; x.save(); x.translate(f.x,f.y); x.scale(k,k); x.translate(-f.x,-f.y); hero(f,f.ci,f!==me); x.restore();
   }
   drawHazards(chars[r.f[r.f.length-1].ci].aura);
-  for(const f of r.f){ // tên trên đầu, thanh cứu
-    if(f.boss) continue;
-    const y=f.hp>0?f.y-(f.j||0)-162:f.y-55;
-    x.textAlign='center'; x.font='900 13px system-ui'; x.lineWidth=4; x.strokeStyle='#000b';
-    const label=f===me?'▼ Bạn':f.name; x.strokeText(label,f.x,y); x.fillStyle=f.team===me.team?'#86efac':'#fca5a5'; x.fillText(label,f.x,y);
-    if(f.hp<=0&&r.cfg.mode==='boss'&&!r.over){ rect(f.x-30,y+6,60,7,'#1e293b'); rect(f.x-30,y+6,f.rev/3,7,'#86efac'); x.strokeText('Đến cứu!',f.x,y+28); x.fillStyle='#fff'; x.fillText('Đến cứu!',f.x,y+28) }
+  for(const f of r.f){ // nhãn phân biệt bản thân, đồng đội và kẻ địch
+    const y=f.hp>0?f.y-(f.j||0)-(f.boss?205:174):f.y-55;
+    const isMe=f===me, ally=f.team===me.team;
+    const color=isMe?'#22c55e':ally?'#3b82f6':'#ef4444';
+    const label=isMe?'Bạn':ally?'Đồng đội · '+f.name:(f.boss?'BOSS · ':'Kẻ địch · ')+f.name;
+    x.save(); x.textAlign='center'; x.textBaseline='middle'; x.font='900 13px system-ui';
+    const w=Math.max(58,x.measureText(label).width+20), h=23;
+    x.fillStyle='#07111ee8'; x.strokeStyle=color; x.lineWidth=2;
+    x.beginPath(); x.roundRect(f.x-w/2,y-h/2,w,h,8); x.fill(); x.stroke();
+    x.fillStyle=color; x.fillText(label,f.x,y+.5);
+    x.beginPath(); x.moveTo(f.x-6,y+h/2-1); x.lineTo(f.x,y+h/2+8); x.lineTo(f.x+6,y+h/2-1);
+    x.closePath(); x.fillStyle=color; x.fill(); x.restore();
+    if(f.hp<=0&&r.cfg.mode==='boss'&&!r.over){ rect(f.x-30,y+16,60,7,'#1e293b'); rect(f.x-30,y+16,f.rev/3,7,'#86efac'); x.textAlign='center'; x.font='900 12px system-ui'; x.strokeText('Đến cứu!',f.x,y+36); x.fillStyle='#fff'; x.fillText('Đến cứu!',f.x,y+36) }
   }
   x.textAlign='left';
   for(let i=shots.length-1;i>=0;i--) drawShot(shots[i]);

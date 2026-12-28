@@ -3,7 +3,17 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<title>Tu Tiên Đại Chiến</title>
+<title>Tu Tiên Đại Chiến | Game đối kháng tu tiên</title>
+<meta name="description" content="Tu Tiên Đại Chiến - game đối kháng tu tiên trên trình duyệt. Chọn tu sĩ, khám phá 4 bản đồ, chơi cốt truyện 5 chương, đánh boss và đấu NPC.">
+<meta name="keywords" content="Tu Tiên Đại Chiến, game tu tiên, game đối kháng, game web, game miễn phí">
+<meta name="robots" content="index,follow,max-image-preview:large">
+<meta name="theme-color" content="#14082b">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Tu Tiên Đại Chiến">
+<meta property="og:description" content="Bốn đạo, một trận. Chọn tu sĩ, khám phá bản đồ và bước vào trận chiến tu tiên ngay trên trình duyệt.">
+<meta property="og:locale" content="vi_VN">
+<meta name="twitter:card" content="summary">
+
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#070b14;color:#e2e8f0;font-family:system-ui,-apple-system,sans-serif;padding:12px;overflow-x:hidden}
@@ -182,8 +192,6 @@ body:not(.fight) h1 span{color:transparent;text-shadow:none}
 @keyframes poke{50%{transform:translateY(9px)}}
 #tourbar{position:fixed;z-index:42;left:10px;right:10px;bottom:calc(10px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center;background:#140c28;border:2px solid #fbbf24;border-radius:16px;padding:8px 10px}
 #tourbar b{flex:1;font-size:13px;color:#fde68a}
-#chapters button:nth-of-type(3){border:2px solid #fde047;box-shadow:0 0 16px #fde047aa}
-#chapters button:nth-of-type(3)::before{content:'🌟';position:absolute;top:-12px;right:6px;font-size:22px}
 </style>
 </head>
 <body>
@@ -207,7 +215,7 @@ body:not(.fight) h1 span{color:transparent;text-shadow:none}
     <div id="hallname"></div>
   </div>
   <div class="modes">
-    <button data-mode="story" class="sel">📜<b>Cốt truyện</b><span>5 chương</span></button>
+    <button data-mode="story" class="sel">📜<b>Cốt truyện</b><span>50 ải</span></button>
     <button data-mode="boss">👹<b>Đánh Boss</b><span>3 ma đầu</span></button>
     <button data-mode="npc">⚔️<b>Đấu NPC</b><span>Tự chọn trận</span></button>
   </div>
@@ -217,7 +225,7 @@ body:not(.fight) h1 span{color:transparent;text-shadow:none}
     <div class="lobby-title" style="margin-top:10px">Trang phục</div>
     <div class="grid" style="grid-template-columns:repeat(3,1fr)" id="skins"></div>
   </div>
-  <div id="sec-story" class="lobby-section"><div class="lobby-title">Thiên Ma Phá Ấn</div><div id="chapters"></div><button id="watch" class="row-btn">🎬 Xem cutscene chương cuối</button></div>
+  <div id="sec-story" class="lobby-section"><div id="awk"></div><div class="grid" id="arcs" style="grid-template-columns:repeat(5,1fr)"></div><div class="lobby-title" id="arcname"></div><div id="chapters"></div><button id="watch" class="row-btn">🎬 Xem cutscene chương cuối</button></div>
   <div id="sec-boss" class="lobby-section hidden"><div class="lobby-title">Chọn boss</div><div id="bosses"></div></div>
   <div id="sec-npc" class="hidden">
     <div class="lobby-section"><div class="lobby-title">Đối thủ</div>
@@ -1228,15 +1236,16 @@ function fireSkill(owner, ownerIdx, n, isEnemy){
   owner.ch-=cost;
   const cols=[d.aura,d.aura,d.aura,d.aura];
   const col=cols[n-1];
-  const dmg=[15,20,30,40][n-1];
+  const lv=(!isEnemy&&!pvp&&ownerIdx<4)?activeTier(ownerIdx,n-1):0;
+  const dmg=Math.round([15,20,30,40][n-1]*wakeMult(ownerIdx,n-1,lv));
   const face=owner.face||1;
 
   // ===== ULTIMATE CUTSCENE =====
   if(n===4 && ownerIdx<4 && !pvp){
     const target=isEnemy?player:foe, id=matchId;
     $('msg').textContent=(isEnemy?'NPC thi triển ':'✦ ')+d.skills[3]+'!';
-    awkNow=!isEnemy&&awake.includes(ownerIdx);
-    const hit=awkNow?Math.round(dmg*1.5):dmg;
+    awkNow=lv>0;
+    const hit=dmg;
     playUlt(ownerIdx, isEnemy?ci:ni, ()=>{
       if(id!==matchId||ended) return;
       target.hp=Math.max(0,target.hp-hit); if(target.hp<=0) ended=true;
@@ -1274,12 +1283,12 @@ function fireSkill(owner, ownerIdx, n, isEnemy){
   if(n===3){
     for(let k=0;k<3;k++) shots.push({
       x:owner.x+face*16, y:owner.y-72+k*13,
-      v:face*8.2, life:65, r:10, col, damage:10, type:1, fromEnemy:isEnemy
+      v:face*8.2, life:65, r:10+lv*2, col, damage:Math.round(10*wakeMult(ownerIdx,n-1,lv)), type:1, fromEnemy:isEnemy
     });
   } else {
     shots.push({
       x:owner.x+face*26, y:owner.y-86,
-      v:face*9.5, life:70, r:13,
+      v:face*9.5, life:70, r:13+lv*2,
       col, damage:dmg, type:0, fromEnemy:isEnemy
     });
   }
@@ -1293,6 +1302,7 @@ function fireSkill(owner, ownerIdx, n, isEnemy){
   flash=Math.max(flash,3);
   if(!isEnemy) $('msg').textContent=d.skills[n-1]+'!';
   else $('msg').textContent='NPC dùng '+d.skills[n-1]+'!';
+  if(lv){ addRing(owner.x,owner.y-80,'#fde047',40+lv*14); particle(owner.x,owner.y-80,'#fde047',10+lv*6,6); $('msg').textContent='🌟 '+d.skills[n-1]+' · Thức tỉnh '+lv+'!'; }
   return true;
 }
 
@@ -1812,35 +1822,123 @@ const BOSSES=[
 chars.push(...BOSSES);
 BOSSES.forEach(b=>ULT_FLAVOR.push({title:b.skills[3].toUpperCase(),sub:'',colors:[b.aura,b.trim,'#ffffff']}));
 
-const CHAPTERS=[
-  {name:'Ấn nứt',map:0,diff:0,foe:m=>(m+1)%4,hp:120,
-   pre:[['','Ngàn năm trước, Thiên Ma bị phong ấn bằng Trấn Ma Ấn. Đêm nay, ấn đã nứt.'],['op','{me}! Sư tôn bảo ai thắng mới được xuống núi tìm mảnh ấn. Đừng trách ta nặng tay.'],['me','Được. Mời!']],
-   post:[['op','Kiếm tâm của ngươi vững hơn ta nghĩ.'],['op','Mảnh ấn đầu tiên rơi ở Trúc Lâm. Đi đi.']]},
-  {name:'Trúc Lâm thử tâm',map:2,diff:1,foe:m=>(m+2)%4,hp:220,
-   pre:[['op','Mảnh ấn đang ở chỗ ta. Ma khí mạnh lắm, người thường cầm vào là phát điên.'],['me','Vậy hãy xem ta có phải người thường không.']],
-   post:[['op','Ngươi thắng. Cầm lấy mảnh ấn.'],['op','Nhưng Ma Quân ở Hỏa Diệm Sơn đã đánh hơi thấy nó rồi.']]},
-  {name:'Lửa dưới núi',map:3,diff:1,foe:()=>5,hp:450,
-   pre:[['op','Lại thêm một kẻ tự dâng mảnh ấn đến miệng ta.'],['me','Mảnh còn lại nằm trong tay ngươi. Trả đây.'],['op','Bước qua lửa của ta đã!']],
-   post:[['op','Không... ngươi không biết đâu. Huyết Ma Tôn đã mở cổng Ma Vực...'],['me','Vậy ta sẽ đóng nó lại.']]},
-  {name:'Huyết nguyệt',map:1,diff:1,foe:()=>4,hp:550,
-   pre:[['op','Trăng đã đỏ. Chỉ một khắc nữa, chủ nhân ta sẽ tỉnh.'],['me','Ngươi sẽ không sống đến lúc đó.']],
-   post:[['op','Muộn rồi... phong ấn... đã vỡ...'],['','Trời đất rung chuyển. Từ đáy Ma Vực, một bóng người mở mắt.']]},
-  {name:'Thiên Ma',map:1,diff:2,foe:()=>6,hp:700,
-   pre:[['op','Ngàn năm. Kẻ đầu tiên ta thấy lại là một tiểu bối.'],['me','Ta mang theo đủ các mảnh Trấn Ma Ấn.'],['op','Vậy thì đến đây, để ta nghiền nát cả ngươi lẫn ấn!']],
-   post:[['op','Một con người... lại có đạo tâm như vậy...'],['','Trấn Ma Ấn hợp lại. Thiên Ma một lần nữa chìm vào phong ấn.'],['','{me} trở về Tiên Sơn. Con đường tu tiên chỉ vừa bắt đầu. — HẾT —']]}
+/* 5 hồi x 10 ải. Mỗi ải: tên | lời địch trước trận | lời đáp | lời địch khi thua */
+const ARCS=[
+ ['Thiên Ma Phá Ấn',5,[
+  'Ấn nứt|Sư tôn bảo ai thắng mới được xuống núi tìm ấn.|Được. Mời!|Kiếm tâm của ngươi vững hơn ta nghĩ.',
+  'Xuống núi|Khoan! Để ta thử xem ngươi đủ sức rời núi chưa.|Cứ thử.|Đi đi. Sức mạnh trong ngươi đang cựa mình.',
+  'Trúc Lâm|Muốn qua rừng trúc thì bước qua ta.|Vậy ta xin lỗi trước.|Mảnh ấn ở sâu trong rừng.',
+  'Sương độc|Trong sương này, ngươi không phân nổi bạn thù đâu.|Ta chỉ cần phân được đúng sai.|Sương tan rồi... ngươi đi được.',
+  'Thử tâm|Mảnh ấn ma khí rất mạnh, người thường cầm là phát điên.|Xem ta có phải người thường không.|Cầm lấy. Ngươi xứng đáng.',
+  'Cổ tự hoang|Chùa này đã lâu không tiếp khách sống.|Vậy hôm nay phá lệ.|Trụ trì để lại lời: hãy tới Hỏa Diệm Sơn.',
+  'Đường lửa|Quay lại đi, phía trước chỉ có tro tàn.|Ta không quay lại.|Ý chí của ngươi nóng hơn cả lửa.',
+  'Chân núi Hỏa Diệm|Ma Quân đã hứa cho ta trường sinh.|Lời ma mà ngươi cũng tin?|Ta... đã lầm.',
+  'Cửa động|Không ai được quấy rầy Ma Quân.|Ta đến để quấy rầy đây.|Hắn đang cầm mảnh ấn thứ hai...',
+  'Ma Quân|Lại thêm kẻ tự dâng mảnh ấn đến miệng ta.|Bước qua lửa của ngươi đã!|Huyết Ma Tôn... đã mở cổng Ma Vực...']],
+ ['Huyết Nguyệt Giáng Thế',4,[
+  'Trăng đổi màu|Trăng vừa đỏ, máu ta cũng sôi lên rồi!|Tỉnh lại đi!|Đa tạ... suýt nữa ta nhập ma.',
+  'Làng không người|Cả làng đã thuộc về Huyết Tôn.|Vậy ta đòi lại.|Dân làng bị giam ở bến sông.',
+  'Bến máu|Không con thuyền nào qua được đây.|Ta không cần thuyền.|Qua đi... cứu lấy họ.',
+  'Phản đồ|Theo Huyết Tôn mới mạnh được, ngươi hiểu không?|Mạnh kiểu đó ta không cần.|Ta hối hận rồi.',
+  'Huyết trận|Trận này hút linh lực của kẻ bước vào.|Để xem nó hút nổi bao nhiêu.|Trận... vỡ rồi!',
+  'Đồng môn thất lạc|Ta không nhận ra ngươi nữa.|Nhưng ta nhận ra ngươi.|Là ngươi... ta nhớ ra rồi.',
+  'Tháp xương|Mỗi tầng tháp là một mạng người.|Hôm nay tháp phải đổ.|Đỉnh tháp có đường tới huyết điện.',
+  'Hộ pháp|Muốn gặp chủ nhân, để lại nửa cái mạng.|Ta giữ cả hai nửa.|Chủ nhân sẽ không tha cho ngươi.',
+  'Trước huyết điện|Đây là cơ hội cuối để quỳ xuống.|Đạo tâm không quỳ.|Cửa điện mở rồi đó.',
+  'Huyết Ma Tôn|Máu của tu sĩ là thứ rượu ngon nhất.|Ngươi uống đủ rồi.|Thiên Ma... sẽ báo thù cho ta...']],
+ ['Ma Vực Thâm Uyên',6,[
+  'Cổng Ma Vực|Kẻ sống không được vào.|Ta vào và ta sẽ ra.|Cổng mở. Đừng ngoảnh lại.',
+  'Hoang nguyên đen|Ở đây linh khí cũng mục nát.|Đạo tâm ta thì không.|Đi về hướng tháp đen.',
+  'Ảo ảnh|Ta chính là nỗi sợ của ngươi.|Vậy ta đánh bại nỗi sợ.|Ngươi không còn sợ nữa...',
+  'Sông oán|Ở lại làm bạn với oan hồn đi.|Ta sẽ siêu độ cho họ.|Oán khí tan rồi.',
+  'Ngục xích|Chìa khóa ngục nằm trong tay ta.|Đưa đây.|Tù nhân được tự do.',
+  'Ma tướng thứ nhất|Ta đã chờ đối thủ cả trăm năm.|Ta không để ngươi thất vọng.|Trận này đáng lắm.',
+  'Ma tướng thứ hai|Huynh trưởng ta bại, ta thì không.|Cứ ra chiêu.|Ngươi mạnh thật.',
+  'Gương tâm ma|Ta là ngươi khi đã từ bỏ.|Ta chưa từng từ bỏ.|Vậy... đừng bao giờ từ bỏ.',
+  'Ngai vỡ|Sau lưng ta là giấc ngủ của Thiên Ma.|Ta đến để giữ hắn ngủ.|Muộn rồi, hắn đã trở mình.',
+  'Thiên Ma thức giấc|Ngàn năm, kẻ đầu tiên ta thấy lại là tiểu bối.|Ta mang theo Trấn Ma Ấn.|Đây mới chỉ là một phân thân của ta!']],
+ ['Tiên Môn Đại Kiếp',5,[
+  'Trở về tiên sơn|Ngươi mang ma khí về, ta không cho lên núi.|Vậy hãy kiểm chứng.|Đạo tâm vẫn trong. Vào đi.',
+  'Nội môn chia rẽ|Kẻ từ Ma Vực về không đáng tin.|Ta lấy kiếm làm chứng.|Ta tin ngươi.',
+  'Tàng kinh các|Bí kíp này không dành cho ngươi.|Ta cần nó để cứu tiên môn.|Cầm đi, giữ cho cẩn thận.',
+  'Kẻ giấu mặt|Trong môn phái đã có người của ma đạo.|Và ta vừa tìm ra.|Ngươi phát hiện nhanh đấy.',
+  'Lôi đài|Ai thắng sẽ cầm quân trừ ma.|Ta nhận trận này.|Toàn quân nghe lệnh ngươi.',
+  'Vây núi|Ma quân đã kín bốn phía.|Ta mở đường máu.|Vòng vây đã thủng!',
+  'Hộ sơn đại trận|Muốn khởi trận phải thắng người giữ trận.|Xin chỉ giáo.|Đại trận sáng rồi.',
+  'Đêm trước đại chiến|Đấu một trận cho ta yên lòng.|Được, huynh đệ.|Ta giao lưng cho ngươi.',
+  'Tiên phong ma quân|Tiên môn hôm nay sẽ thành tro.|Ngươi thử xem.|Ma Quân sẽ tự đến...',
+  'Ma Quân tái sinh|Lửa của ta lần này không tắt được đâu.|Ta cũng không còn như trước.|Chủ nhân... đã hoàn toàn tỉnh...']],
+ ['Phi Thăng Chung Cuộc',6,[
+  'Thiên môn đóng|Cửa trời không mở cho phàm nhân.|Vậy ta sẽ hết là phàm nhân.|Bậc thang đầu tiên đã hiện.',
+  'Cửu trùng vân|Mây này đánh rơi mọi kẻ kiêu ngạo.|Ta đi từng bước.|Tâm ngươi rất tĩnh.',
+  'Lôi kiếp|Đỡ được thiên lôi mới được đi tiếp.|Giáng xuống đi!|Kiếp thứ nhất đã qua.',
+  'Hỏa kiếp|Lửa trời đốt cả nguyên thần.|Đốt không nổi đạo tâm.|Kiếp thứ hai đã qua.',
+  'Tâm kiếp|Nếu được quên hết khổ đau, ngươi chịu không?|Khổ đau cũng là đạo của ta.|Kiếp thứ ba đã qua.',
+  'Cố nhân|Ta đợi ngươi ở đây để đấu lần cuối.|Không nương tay đâu.|Ngươi đã vượt xa ta.',
+  'Tiên tướng|Phàm kiếm mà đòi chém ma thần?|Hãy xem phàm kiếm.|Ta công nhận ngươi.',
+  'Huyết hồn bất diệt|Huyết Tôn chưa chết hẳn đâu.|Lần này thì sẽ.|Chủ nhân... cứu ta...',
+  'Thềm hỗn độn|Sau bước này không còn đường về.|Ta đã chọn rồi.|Đi đi, cả tam giới trông vào ngươi.',
+  'Thiên Ma chân thân|Lần này là chân thân của ta. Quỳ xuống!|Trấn Ma Ấn, hợp!|Đạo tâm của con người... thật đáng sợ...']]
 ];
+const CHAPTERS=ARCS.flatMap(([arc,boss,list],a)=>list.map((row,k)=>{
+  const [name,say1,reply,lose]=row.split('|'), i=a*10+k;
+  return {name,arc,map:(a+k)%4,diff:i<2?0:i<20?1:2,hp:120+i*45,
+    foe:k===9?()=>boss:m=>(m+1+k%3)%4,
+    pre:[['op',say1],['me',reply]],
+    post:i===49?[['op',lose],['','{me} phong ấn Thiên Ma, phi thăng thành tiên. — HẾT —']]:[['op',lose]]};
+}));
+
+/* ===== THỨC TỈNH: 4 chiêu, mỗi chiêu 5 đợt ===== */
+const WAKE={2:0,5:1,8:2,10:3};
+let tiers={}, offs={}, arcView=0;
+const tierOf=(c,s)=>(tiers[c]||[])[s]||0;
+const activeTier=(c,s)=>(offs[c]||[])[s]?0:tierOf(c,s);
+/* % đam cộng thêm ở đợt 1..5: hàng = nhân vật, cột = chiêu 1..4 */
+const BONUS=[
+ [[20,45,70,100,135],[20,40,65,95,125],[25,50,75,105,140],[50,75,100,130,170]], // Kiếm tu: đều tay
+ [[30,60,90,125,165],[25,55,85,115,150],[20,40,60,85,115],[45,65,90,120,155]], // Lôi tu: mạnh chiêu 1, 2
+ [[20,40,60,85,115],[30,55,80,110,145],[30,60,95,130,170],[40,60,85,115,150]], // Mộc tu: mạnh chiêu 2, 3
+ [[20,40,65,90,120],[20,45,70,100,130],[25,50,80,110,145],[60,90,125,165,210]] // Hỏa tu: chiêu cuối khủng nhất
+];
+const wakeMult=(c,s,lv)=>lv?1+BONUS[c][s][lv-1]/100:1;
+const skillDmg=(c,s,lv)=>s===2?3*Math.round(10*wakeMult(c,s,lv)):Math.round([15,20,30,40][s]*wakeMult(c,s,lv));
+function saveWake(){ try{localStorage.setItem('tutien.tier:'+account,JSON.stringify(tiers)); localStorage.setItem('tutien.off:'+account,JSON.stringify(offs))}catch(e){} }
+function wakeWin(me,i){
+  const sk=WAKE[i%10+1], lv=Math.floor(i/10)+1;
+  if(sk===undefined||tierOf(me,sk)>=lv) return '';
+  (tiers[me]=tiers[me]||[0,0,0,0])[sk]=lv; if(offs[me]) offs[me][sk]=false; saveWake();
+  return 'Ta đã THỨC TỈNH đợt '+lv+': '+chars[me].skills[sk]+'!';
+}
+function renderWake(){
+  const box=$('awk'); box.innerHTML='<p class="awk">Thức tỉnh của '+chars[ci].name+' (bấm để bật/tắt)</p>';
+  chars[ci].skills.forEach((nm,s)=>{
+    const lv=tierOf(ci,s), on=activeTier(ci,s)>0, b=document.createElement('button');
+    b.className='row-btn'+(on?' sel':''); b.disabled=!lv;
+    b.textContent=!lv?'🔒 '+nm+' · thắng ải '+[2,5,8,10][s]+' để thức tỉnh':(on?'🌟 ':'⚪ ')+nm+' · '+(on?'Đã thức tỉnh '+lv+'/5':'Chưa thức tỉnh')+' · ⚔ '+skillDmg(ci,s,activeTier(ci,s))+(on&&lv<5?' (đợt sau '+skillDmg(ci,s,lv+1)+')':'');
+    b.onclick=()=>{(offs[ci]=offs[ci]||[])[s]=on; saveWake(); renderWake()};
+    box.appendChild(b);
+  });
+  const tabs=$('arcs'); tabs.innerHTML='';
+  ARCS.forEach(([nm],a)=>{
+    const b=document.createElement('button'); b.textContent='Hồi '+(a+1); if(a===arcView) b.className='sel';
+    b.disabled=a*10>unlocked; b.onclick=()=>{arcView=a; chapter=Math.min(unlocked,a*10+9); renderLobby()}; tabs.appendChild(b);
+  });
+  $('arcname').textContent=ARCS[arcView][0];
+}
 const SKINS=[null,['#7f1d1d','#fde68a','#fb7185'],['#111827','#e5c07b','#fbbf24']];
 const baseLook=chars.slice(0,4).map(c=>({color:c.color,trim:c.trim,aura:c.aura})), skinOf=[0,0,0,0];
 const ROLES=['Kiếm tu','Lôi tu','Mộc tu','Hỏa tu'];
 let mode='story', chapter=0, bossPick=0, unlocked=0, match=null, matchId=0, resolved=false;
 const pick={ni:1,mi:0,diff:2};
-let awake=[], awkNow=false;
+let awkNow=false;
 let account='';
 function loadSave(){
-  awake=[]; unlocked=0;
-  try{awake=JSON.parse(localStorage.getItem('tutien.awake:'+account))||[]}catch(e){}
-  try{unlocked=Math.min(4,+localStorage.getItem('tutien.chapter:'+account)||0)}catch(e){}
-  chapter=unlocked;
+  tiers={}; offs={}; unlocked=0;
+  try{tiers=JSON.parse(localStorage.getItem('tutien.tier:'+account))||{}}catch(e){}
+  try{offs=JSON.parse(localStorage.getItem('tutien.off:'+account))||{}}catch(e){}
+  try{ for(const c of JSON.parse(localStorage.getItem('tutien.awake:'+account))||[]){ const r=tiers[c]=tiers[c]||[0,0,0,0]; r[3]=r[3]||1 } }catch(e){}
+  try{unlocked=Math.min(49,+localStorage.getItem('tutien.chapter:'+account)||0)}catch(e){}
+  chapter=unlocked; arcView=Math.floor(chapter/10);
 }
 
 function face(cv,idx){ // portrait
@@ -1865,13 +1963,12 @@ function renderLobby(){
   });
   $('chapters').innerHTML='';
   CHAPTERS.forEach((c,i)=>{
+    if(Math.floor(i/10)!==arcView) return;
     const b=document.createElement('button'); b.className='row-btn'+(i===chapter?' sel':''); b.disabled=i>unlocked;
-    b.textContent=(i>unlocked?'🔒 ':i<unlocked?'✅ ':'▶ ')+'Chương '+(i+1)+': '+c.name;
+    b.textContent=(i>unlocked?'🔒 ':i<unlocked?'✅ ':'▶ ')+(WAKE[i%10+1]!==undefined?'🌟 ':'')+'Ải '+(i+1)+': '+c.name;
     b.onclick=()=>{chapter=i;renderLobby()}; $('chapters').appendChild(b);
   });
-  const note=document.createElement('p'); note.className='awk';
-  note.textContent=awake.includes(ci)?'🌟 '+chars[ci].name+' đã thức tỉnh: chiêu cuối mạnh gấp rưỡi':'🔒 Cầm '+chars[ci].name+' thắng Chương 3 để thức tỉnh chiêu cuối';
-  $('chapters').prepend(note);
+  renderWake();
   $('bosses').innerHTML='';
   BOSSES.forEach((o,i)=>{
     const b=document.createElement('button'); b.className='row-btn boss'+(i===bossPick?' sel':'');
@@ -1880,7 +1977,7 @@ function renderLobby(){
   });
   for(const m of ['story','boss','npc']) $('sec-'+m).classList.toggle('hidden',m!==mode);
   document.querySelectorAll('[data-mode]').forEach(b=>b.classList.toggle('sel',b.dataset.mode===mode));
-  $('startFight').textContent=mode==='story'?'📜 VÀO CHƯƠNG '+(chapter+1):mode==='boss'?'👹 KHIÊU CHIẾN BOSS':'⚔ XUẤT CHIẾN';
+  $('startFight').textContent=mode==='story'?'📜 VÀO ẢI '+(chapter+1):mode==='boss'?'👹 KHIÊU CHIẾN BOSS':'⚔ XUẤT CHIẾN';
 }
 
 /* animated preview at the top of the lobby */
@@ -1944,17 +2041,16 @@ function onMatchEnd(){
   if(!won){ setTimeout(()=>{ if(id===matchId) playDefeat(me,op,()=>{}); },900); return; }
   let after=()=>{};
   if(m.mode==='story'){
-    unlocked=Math.max(unlocked,Math.min(4,m.chapter+1));
+    unlocked=Math.max(unlocked,Math.min(49,m.chapter+1));
     try{localStorage.setItem('tutien.chapter:'+account,unlocked)}catch(e){}
-    const woke=m.chapter>=2&&!awake.includes(me);
-    if(woke){awake.push(me); try{localStorage.setItem('tutien.awake:'+account,JSON.stringify(awake))}catch(e){}}
+    const woke=wakeWin(me,m.chapter);
     after=()=>{
       if(id!==matchId) return;
-      talk(woke?[...CHAPTERS[m.chapter].post,['me','Ta đã THỨC TỈNH! Chiêu cuối giờ mạnh gấp rưỡi!']]:CHAPTERS[m.chapter].post,me,op,()=>{ if(id!==matchId) return; chapter=Math.min(4,m.chapter+1); showLobby(); });
+      talk(woke?[...CHAPTERS[m.chapter].post,['me',woke]]:CHAPTERS[m.chapter].post,me,op,()=>{ if(id!==matchId) return; chapter=Math.min(49,m.chapter+1); arcView=Math.floor(chapter/10); showLobby(); });
     };
   }
   // every win gets a cutscene; the last chapter keeps its own finisher
-  const last=m.mode==='story'&&m.chapter===4;
+  const last=m.mode==='story'&&m.chapter===49;
   setTimeout(()=>{ if(id!==matchId) return; last?playCinematic(me,after):playVictory(me,op,after); },last?700:900);
 }
 
@@ -2678,9 +2774,9 @@ function enter(u){
 const again=document.createElement('button'); again.style.cssText=out.style.cssText; again.textContent='🔄 Chơi lại từ đầu';
 let armed=0;
 again.onclick=()=>{
-  if(!armed){again.textContent='⚠️ Bấm lần nữa để xoá chương và thức tỉnh'; armed=setTimeout(()=>{armed=0; again.textContent='🔄 Chơi lại từ đầu'},3000); return}
+  if(!armed){again.textContent='⚠️ Bấm lần nữa để xoá ải và thức tỉnh'; armed=setTimeout(()=>{armed=0; again.textContent='🔄 Chơi lại từ đầu'},3000); return}
   clearTimeout(armed); armed=0; again.textContent='🔄 Chơi lại từ đầu';
-  try{localStorage.removeItem('tutien.chapter:'+account); localStorage.removeItem('tutien.awake:'+account)}catch(e){}
+  try{localStorage.removeItem('tutien.chapter:'+account); localStorage.removeItem('tutien.awake:'+account); localStorage.removeItem('tutien.tier:'+account); localStorage.removeItem('tutien.off:'+account)}catch(e){}
   loadSave(); renderLobby();
 };
 $('lobby').append(again);

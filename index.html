@@ -186,6 +186,54 @@ body:not(.fight) h1 span{color:transparent;text-shadow:none}
 #awkbox{display:grid;gap:6px;margin-bottom:12px}#awkbox p{margin:0}#awkbox button{min-height:40px}#awkbox button.on{border:2px solid #fde047;color:#fde047}
 #chapters button.star{border:2px solid #fde047;box-shadow:0 0 16px #fde047aa}
 #chapters button.star::before{content:'🌟';position:absolute;top:-12px;right:6px;font-size:22px}
+/* phóng to màn hình trận đấu */
+@media(orientation:portrait){
+  body.fight canvas#game{width:calc(100% + 24px);max-width:none;margin:0 -12px;height:min(75vw,calc(100vh - 330px));height:min(75vw,calc(100dvh - 330px));max-height:none;border-width:2px 0;border-radius:0}
+}
+@media(orientation:landscape){
+  body.fight{padding:0;overflow:hidden}
+  body.fight main>.top:first-child,body.fight .tiny{display:none}
+  body.fight canvas#game{position:fixed;top:0;left:env(safe-area-inset-left);width:calc(100vw - env(safe-area-inset-left) - env(safe-area-inset-right));height:100vh;height:100dvh;max-width:none;max-height:none;margin:0;border:0;border-radius:0;object-fit:fill;z-index:1}
+  body.fight #battleUI>.top{display:flex;position:fixed;left:165px;right:250px;bottom:calc(4px + env(safe-area-inset-bottom));margin:0;z-index:6;flex-wrap:wrap;justify-content:center;gap:4px}
+  body.fight #battleUI>.top button{padding:6px 8px;font-size:11px;opacity:.8}
+  body.fight #msg{order:-1;flex:0 0 100%;height:24px;line-height:22px;font-size:11px;opacity:.75}
+  body.fight #pad{position:fixed;left:max(8px,env(safe-area-inset-left));right:max(8px,env(safe-area-inset-right));bottom:8px;margin:0;pointer-events:none;z-index:5}
+  body.fight #stick,body.fight #acts{pointer-events:auto;opacity:.75}
+  body.fight #acts{flex:0 0 230px}
+}
+/* màn ngang: nút nhỏ gọn, đỡ che trận */
+@media(orientation:landscape){
+  body.fight #stick{transform:scale(.76);transform-origin:bottom left;opacity:.6}
+  body.fight #acts{flex:0 0 188px;gap:5px;opacity:.8}
+  body.fight #acts button{min-height:0}
+  body.fight #acts button[id^="s"]{font-size:8px}
+  body.fight #acts button[id^="s"]::before{max-width:42px}
+  body.fight #acts #dash,body.fight #acts #jump,body.fight #acts #hit{width:48px;height:48px;font-size:9.5px}
+  body.fight #acts #hit{width:56px;height:56px}
+  body.fight #battleUI>.top{left:130px;right:210px}
+  body.fight #msg{opacity:.6}
+}
+/* màn ngang: nút chiêu vòng cung, nút công cụ nhỏ */
+@media(orientation:landscape){
+  body.fight{--u:.82px}
+  body.fight #pad{height:112px}
+  body.fight #acts{display:block;position:absolute;right:0;bottom:0;width:calc(210*var(--u));height:calc(210*var(--u));max-width:none;flex:none}
+  body.fight #acts button{position:absolute;margin:0;pointer-events:auto}
+  body.fight #acts button[id^="s"]{font-size:0}
+  body.fight #acts button[id^="s"]::before{max-width:none}
+  body.fight #acts #s1{left:calc(7*var(--u));top:calc(137*var(--u));width:calc(54*var(--u));height:calc(54*var(--u))}
+  body.fight #acts #s2{left:calc(24*var(--u));top:calc(72*var(--u));width:calc(54*var(--u));height:calc(54*var(--u))}
+  body.fight #acts #s3{left:calc(72*var(--u));top:calc(24*var(--u));width:calc(54*var(--u));height:calc(54*var(--u))}
+  body.fight #acts #s4{left:calc(135*var(--u));top:calc(5*var(--u));width:calc(58*var(--u));height:calc(58*var(--u))}
+  body.fight #acts #hit{left:calc(122*var(--u));top:calc(122*var(--u));width:calc(84*var(--u));height:calc(84*var(--u))}
+  body.fight #acts #dash{left:calc(67*var(--u));top:calc(120*var(--u));width:calc(48*var(--u));height:calc(48*var(--u))}
+  body.fight #acts #jump{left:calc(120*var(--u));top:calc(67*var(--u));width:calc(48*var(--u));height:calc(48*var(--u))}
+  body.fight #acts button[data-cd]:not([data-cd=""])::after{top:calc(18*var(--u));font-size:12px}
+  body.fight #acts{pointer-events:none}
+  body.fight #battleUI>.top{left:125px;right:190px;gap:3px}
+  body.fight #battleUI>.top button{padding:3px 6px;font-size:9px;border-radius:8px}
+  body.fight #msg{height:17px;line-height:15px;font-size:9px;flex-basis:100%}
+}
 </style>
 </head>
 <body>
@@ -287,6 +335,13 @@ $('nojs').remove();
 const c = $('game'), ctx0 = c.getContext('2d');
 let x = ctx0, bare=false;
 const W = 760, H = 420;
+const WW = 1500; // bề rộng bản đồ (màn hình thấy 760)
+let camX=(WW-W)/2;
+function follow(me,other,snap){
+  let to=(me.x+(other?other.x:me.x))/2-W/2;
+  to=Math.max(me.x-W+170,Math.min(me.x-170,to)); to=Math.max(0,Math.min(WW-W,to));
+  camX=snap?to:camX+(to-camX)*.14;
+}
 c.width=W*2; c.height=H*2; x.scale(2,2); // sharp on phone screens
 
 const chars = [
@@ -309,7 +364,11 @@ const maps = [
 
 let ci=0, ni=1, mi=0, diff=2, t=0; // diff: 0=easy, 1=medium, 2=hard
 let player, foe, shots=[], sparks=[], trails=[], rings=[];
-const ITEMS={linhthach:['💎','Linh Thạch'],huyet:['🩸','Huyết Tinh'],hoa:['🔥','Hỏa Tâm'],ma:['🔮','Ma Hạch'],dan:['💊','Tiên Đan']};
+const ITEMS={linhthach:['💎','Linh Thạch'],huyet:['🩸','Huyết Tinh'],hoa:['🔥','Hỏa Tâm'],ma:['🔮','Ma Hạch'],dan:['💊','Tiên Đan'],g_ao:['🧥','Ma Thần Choàng (+500 máu)'],g_non:['👑','Ma Đế Quan (+250 máu, +20 đam chiêu)'],g_dai:['🎗️','Hỏa Ngục Đai (+175 máu)'],g_ngoc:['📿','Huyết Ngọc (+120 máu)']};
+const GEAR=[['g_ao',500,0],['g_non',250,20],['g_dai',175,0],['g_ngoc',120,0]];
+const gearMask=()=>GEAR.reduce((m,g,i)=>bag[g[0]]>0?m|1<<i:m,0);
+const gearOf=m=>GEAR.reduce((a,g,i)=>(m>>i&1&&(a.hp+=g[1],a.dmg+=g[2]),a),{hp:0,dmg:0});
+const dropGear=b=>b===2?(Math.random()<.5?'g_ao':'g_non'):b===1?'g_dai':'g_ngoc';
 let shake=0, flash=0, cd=0, ended=false, moving=0, inBattle=false, pvp=null, R=null, bag={};
 let foeAI = {dir:0, skillTimer:0, attackTimer:0, jumpTimer:0, state:'idle'};
 let cutscene = null; // {timer, max, charIdx, isEnemy, phase, name, col}
@@ -482,9 +541,10 @@ function startBattle(){
 function reset(){
   $('hit').style.opacity=1;
   const D = DIFFS[diff];
-  const up=pvp?0:levelOf(xp).L-1;
-  player={x:130,y:320,max:MAXHP+up*40,hp:MAXHP+up*40,mch:MAXCH+up*5,ch:MAXCH+up*5,cds:[0,0,0,0],j:0,vy:0,face:1,attack:0};
-  foe={x:620,y:320,max:match?match.hp:MAXHP,hp:match?match.hp:MAXHP,ch:MAXCH,cds:[0,0,0,0],j:0,vy:0,face:-1,attack:0};
+  const up=pvp?0:levelOf(xp).L-1, gear=gearOf(pvp?0:gearMask());
+  player={x:500,y:320,max:MAXHP+up*40+gear.hp,hp:MAXHP+up*40+gear.hp,mch:MAXCH+up*5,ch:MAXCH+up*5,cds:[0,0,0,0],j:0,vy:0,face:1,attack:0};
+  foe={x:990,y:320,max:match?match.hp:MAXHP,hp:match?match.hp:MAXHP,ch:MAXCH,cds:[0,0,0,0],j:0,vy:0,face:-1,attack:0};
+  follow(player,foe,true);
   shots=[];sparks=[];trails=[];rings=[];
   shake=flash=cd=0;ended=false;endPlayed=false; cutscene=null; cutin=null; stopVoice(); hazards=[]; hazardTimer=240; resolved=false; matchId++; pops=[]; bursts=[]; casts=[]; booms=[]; ghosts=[]; elems=[];
   foeAI={dir:0, skillTimer:D.skillMin, attackTimer:D.atkMin, jumpTimer:D.jumpMin, state:'approach', react:0};
@@ -592,8 +652,18 @@ function buildBg(i){
   box(0,0,W,H,v);
   return cv;
 }
-function scenery(){
-  x.drawImage(bgCache[mi]||(bgCache[mi]=buildBg(mi)),0,0,W,H);
+function scenery(cam){
+  const bg=bgCache[mi]||(bgCache[mi]=buildBg(mi));
+  if(cam===undefined) x.drawImage(bg,0,0,W,H);
+  else{
+    // trời trôi chậm, mặt đất trôi theo nhân vật
+    const G=318, sw=W+(WW-W)*.25, k=sw/W;
+    x.drawImage(bg,0,0,W*2,G*2,-cam*.25,G-G*k,sw,G*k);
+    for(let i=0;i*W<WW;i++){
+      x.save(); x.translate(i*W-cam,0); if(i%2){x.translate(W,0);x.scale(-1,1)}
+      x.drawImage(bg,0,G*2,W*2,(H-G)*2,0,G,W+1,H-G); x.restore();
+    }
+  }
   // moving petals, embers, fireflies, sand
   const col=['#ffc4d6','#ffb060','#d8ff7a','#ffe2a8'][mi];
   for(let k=0;k<28;k++){
@@ -905,6 +975,7 @@ function ninja(p, idx, isEnemy){
 function drawHud(){
   [[player,ci,false],[foe,ni,true]].forEach(([o,idx,right])=>{
     const d=chars[idx], ax=right?W-44:44;
+    x.save(); if(matchMedia('(orientation:landscape)').matches){const e=right?W:0; x.translate(e,0); x.scale(.68,.68); x.translate(-e,0)}
     x.fillStyle='#070b14b8'; x.fillRect(right?W-330:8,8,322,84);
     // avatar
     x.save(); x.beginPath(); x.arc(ax,50,32,0,7); x.fillStyle=d.color; x.fill(); x.clip();
@@ -924,6 +995,7 @@ function drawHud(){
     bar(55,15,o.ch,o.mch||MAXCH,'#0ea5e9','⚡ '+Math.floor(o.ch)+' / '+(o.mch||MAXCH));
     const full=right?[240,180,120][diff]:120, left=o.dcd||0;
     bar(74,13,full-left,full,left?'#a16207':'#eab308',left?'💨 Thân pháp '+Math.ceil(left/60)+'s':'💨 Thân pháp sẵn sàng');
+    x.restore();
   });
   x.textAlign='left'; x.textBaseline='alphabetic';
 }
@@ -1237,12 +1309,13 @@ function fireSkill(owner, ownerIdx, n, isEnemy){
   const face=owner.face||1;
 
   const lv=isEnemy?0:awk(ownerIdx,n-1), boost=boostOf(ownerIdx,n-1,lv)*(isEnemy||pvp?1:power());
+  const extra=isEnemy||pvp?0:gearOf(gearMask()).dmg;
   // ===== ULTIMATE CUTSCENE =====
   if(n===4 && ownerIdx<4 && !pvp){
     const target=isEnemy?player:foe, id=matchId;
     $('msg').textContent=(isEnemy?'NPC thi triển ':'✦ ')+d.skills[3]+'!';
     awkNow=lv>0;
-    const hit=Math.round(dmg*boost);
+    const hit=Math.round(dmg*boost)+extra;
     playUlt(ownerIdx, isEnemy?ci:ni, ()=>{
       if(id!==matchId||ended) return;
       target.hp=Math.max(0,target.hp-hit); if(target.hp<=0) ended=true;
@@ -1260,7 +1333,7 @@ function fireSkill(owner, ownerIdx, n, isEnemy){
       owner: owner,
       face: face,
       col: col,
-      dmg: dmg,
+      dmg: dmg+extra,
       title: fl.title,
       sub: fl.sub,
       colors: fl.colors,
@@ -1280,13 +1353,13 @@ function fireSkill(owner, ownerIdx, n, isEnemy){
   if(n===3){
     for(let k=0;k<3;k++) shots.push({
       x:owner.x+face*16, y:owner.y-72+k*13,
-      v:face*8.2, life:65, r:10, col, damage:Math.round(10*boost), type:1, fromEnemy:isEnemy
+      v:face*8.2, life:65, r:10, col, damage:Math.round(10*boost+extra/3), type:1, fromEnemy:isEnemy
     });
   } else {
     shots.push({
       x:owner.x+face*26, y:owner.y-86,
       v:face*9.5, life:70, r:13,
-      col, damage:Math.round(dmg*boost), type:0, fromEnemy:isEnemy
+      col, damage:Math.round(dmg*boost)+extra, type:0, fromEnemy:isEnemy
     });
   }
   if(pvp&&pvp.host) pvpPost({t:'sk',side:isEnemy,n});
@@ -1404,7 +1477,7 @@ function updateFoeAI(){
   else if(t%18===0) foeAI.dir=0;
 
   if(foeAI.dir!==0 && foe.j===0){
-    foe.x=Math.max(40,Math.min(720,foe.x+foeAI.dir*D.moveSpd*1.2));
+    foe.x=Math.max(170,Math.min(WW-170,foe.x+foeAI.dir*D.moveSpd*1.2));
   }
 
   // Jump — aggressive nhảy nhiều hơn để áp sát
@@ -1576,14 +1649,14 @@ function draw(now){
   // Player move
   if(pvp) pvpTick(inCS);
   if(moving && !ended && !inCS && !(pvp&&pvp.guest)){
-    player.x=Math.max(36,Math.min(724,player.x+moving*6.4));
+    player.x=Math.max(170,Math.min(WW-170,player.x+moving*6.4));
     player.face=moving;
   }
 
   // Dash
   if(player.dash>0&&!ended&&!inCS){
     player.dash--;
-    player.x=Math.max(36,Math.min(724,player.x+player.face*17));
+    player.x=Math.max(170,Math.min(WW-170,player.x+player.face*17));
     ghosts.push({x:player.x,y:player.y-(player.j||0),col:chars[ci].aura,life:12});
     addTrail(player.x-player.face*20,player.y-60,'#fff');
   }
@@ -1605,7 +1678,7 @@ function draw(now){
     if(!pvp&&!(foe.dcd>0)&&Math.abs(player.x-foe.x)>330&&Math.random()<[0,.008,.03][diff]) go();
     if(foe.dash>0){
       foe.dash--;
-      foe.x=Math.max(40,Math.min(720,foe.x+foe.dashDir*17));
+      foe.x=Math.max(170,Math.min(WW-170,foe.x+foe.dashDir*17));
       ghosts.push({x:foe.x,y:foe.y-(foe.j||0),col:chars[ni].aura,life:12});
       addTrail(foe.x-foe.dashDir*20,foe.y-60,'#fff');
     }
@@ -1629,7 +1702,9 @@ function draw(now){
     shake*=.86; if(shake<.3) shake=0;
   }
 
-  scenery();
+  { const g=pvp&&pvp.guest; follow(g?foe:player,g?player:foe); }
+  scenery(camX);
+  x.save(); x.translate(-camX,0);
 
   // Player speed lines
   if(moving&&!ended&&!inCS){
@@ -1657,7 +1732,7 @@ function draw(now){
     // Dark vignette
     const vigAlpha = cs.phase === 0 ? Math.min(0.7, cs.timer/20*0.7) : (cs.phase===2 ? 0.55 : 0.65);
     x.fillStyle = `rgba(0,0,0,${vigAlpha})`;
-    x.fillRect(0,0,W,H);
+    x.fillRect(camX,0,W,H);
 
     // Spotlight on caster
     glow(cx, cy, 90 + Math.sin(t*.2)*10, cs.col, 0.35);
@@ -1719,7 +1794,7 @@ function draw(now){
     // Flash white at the end
     if(cs.timer > cs.max - 8){
       x.globalAlpha = (cs.timer - (cs.max-8))/8;
-      rect(0,0,W,H,'#fff');
+      rect(camX,0,W,H,'#fff');
       x.globalAlpha = 1;
     }
   }
@@ -1742,7 +1817,7 @@ function draw(now){
       if(target.hp<=0) ended=true;
       updateUI();
     }
-    if(p.life<=0||p.x<-50||p.x>810) shots.splice(i,1);
+    if(p.life<=0||p.x<-50||p.x>WW+50) shots.splice(i,1);
   }
 
   drawSparks();
@@ -1760,6 +1835,7 @@ function draw(now){
   drawElements();
   drawBig();
   drawFx();
+  x.restore(); // hết phần theo camera
   drawCutin();
 
   drawFlash();
@@ -1847,9 +1923,9 @@ for(const [attr,key,cls] of [['npc','ni','npc-sel'],['map','mi','sel'],['diff','
 
 /* ===== MODES: story, boss, lobby ===== */
 const BOSSES=[
-  {name:'HUYẾT MA TÔN',base:1,boss:true,color:'#3a0710',trim:'#f43f5e',aura:'#ff2d55',hair:'#d90429',skin:'#cdb4c4',head:'thunder',skills:['Huyết Chưởng','Huyết Điện','Tam Huyết','Huyết Hải'],hp:5000,diff:1,map:1,desc:'Chúa tể Ma Vực, gọi huyết lôi từ trời'},
-  {name:'HỎA NGỤC MA QUÂN',base:3,boss:true,color:'#1c0b08',trim:'#ff6b00',aura:'#ff5a1f',hair:'#ffb000',skin:'#b98570',head:'flame',skills:['Ngục Chưởng','Luyện Ngục','Tam Ngục Hỏa','Diệt Thế'],hp:10000,diff:1,map:3,desc:'Ngủ trong lòng Hỏa Diệm Sơn'},
-  {name:'THIÊN MA',base:0,boss:true,color:'#0b0b1a',trim:'#a78bfa',aura:'#8b5cf6',hair:'#ede9fe',skin:'#c7c3e0',head:'sword',skills:['Ma Kiếm','Ma Khí','Tam Ma Kiếm','Vạn Ma'],hp:20000,diff:2,map:1,desc:'Kẻ bị phong ấn suốt ngàn năm'}
+  {name:'HUYẾT MA TÔN',base:1,boss:true,color:'#3a0710',trim:'#f43f5e',aura:'#ff2d55',hair:'#d90429',skin:'#cdb4c4',head:'thunder',skills:['Huyết Chưởng','Huyết Điện','Tam Huyết','Huyết Hải'],hp:2500,diff:1,map:1,desc:'Chúa tể Ma Vực, gọi huyết lôi từ trời'},
+  {name:'HỎA NGỤC MA QUÂN',base:3,boss:true,color:'#1c0b08',trim:'#ff6b00',aura:'#ff5a1f',hair:'#ffb000',skin:'#b98570',head:'flame',skills:['Ngục Chưởng','Luyện Ngục','Tam Ngục Hỏa','Diệt Thế'],hp:5000,diff:1,map:3,desc:'Ngủ trong lòng Hỏa Diệm Sơn'},
+  {name:'THIÊN MA',base:0,boss:true,color:'#0b0b1a',trim:'#a78bfa',aura:'#8b5cf6',hair:'#ede9fe',skin:'#c7c3e0',head:'sword',skills:['Ma Kiếm','Ma Khí','Tam Ma Kiếm','Vạn Ma'],hp:10000,diff:2,map:1,desc:'Kẻ bị phong ấn suốt ngàn năm'}
 ];
 chars.push(...BOSSES);
 BOSSES.forEach(b=>ULT_FLAVOR.push({title:b.skills[3].toUpperCase(),sub:'',colors:[b.aura,b.trim,'#ffffff']}));
@@ -2036,6 +2112,7 @@ function onMatchEnd(){
     const gain=m.mode==='story'?60+m.chapter*12:m.mode==='boss'?[400,900,2000][bossPick]:40, old=levelOf(xp).L;
     xp+=gain; keep('xp',xp); const L=levelOf(xp).L;
     $('msg').textContent='+'+gain+' EXP'+(L>old?' · LÊN CẤP '+L+'!':'');
+    if(m.mode==='boss'){ const k=dropGear(bossPick); bag[k]=(bag[k]||0)+1; keep('bag',bag); $('msg').textContent+=' · Rớt '+ITEMS[k][0]+' '+ITEMS[k][1]; }
   }
   let after=()=>{};
   if(m.mode==='story'){
@@ -2064,7 +2141,7 @@ function bossHazards(){
     if(--hazardTimer<=0){
       hazardTimer=rage?220:330;
       hazards.push({x:player.x,f:0});
-      if(rage) hazards.push({x:Math.max(40,player.x-150),f:-16},{x:Math.min(720,player.x+150),f:-32});
+      if(rage) hazards.push({x:Math.max(170,player.x-150),f:-16},{x:Math.min(WW-170,player.x+150),f:-32});
       $('msg').textContent=rage?'Boss cuồng nộ! Né mau!':'Thiên kiếp sắp giáng, né đi!';
     }
     for(const h of hazards){
@@ -2725,32 +2802,50 @@ showLobby();
 requestAnimationFrame(draw);
 /* ===== ĐĂNG KÝ / ĐĂNG NHẬP (lưu trên máy này) ===== */
 let memUsers={};
-const getUsers=()=>{try{return Object.assign({},JSON.parse(localStorage.getItem('tutien.users'))||{},memUsers)}catch(e){return memUsers}};
+const getUsers=()=>{try{return Object.assign({},cookieUsers(),JSON.parse(localStorage.getItem('tutien.users'))||{},memUsers)}catch(e){return Object.assign({},cookieUsers(),memUsers)}};
+function cookieUsers(){ try{const m=document.cookie.match(/(?:^|; )tt_users=([^;]*)/); return m?JSON.parse(decodeURIComponent(m[1])):{}}catch(e){return {}} }
+const saveUsers=us=>{ try{document.cookie='tt_users='+encodeURIComponent(JSON.stringify(us))+';max-age=31536000;path=/;SameSite=Lax'}catch(e){} try{localStorage.setItem('tutien.users',JSON.stringify(us))}catch(e){} };
+function exportAcc(){
+  const u=account, d={}; try{ for(let i=0;i<localStorage.length;i++){ const k=localStorage.key(i); if(k.startsWith('tutien.')&&k.endsWith(':'+u)) d[k]=localStorage.getItem(k) } }catch(e){}
+  return btoa(unescape(encodeURIComponent(JSON.stringify({u,h:getUsers()[u],d}))));
+}
+function importAcc(code){
+  const o=JSON.parse(decodeURIComponent(escape(atob(code.replace(/\s/g,''))))); if(!o.u||!o.h) throw 0;
+  const us=getUsers(); if(us[o.u]&&us[o.u]!==o.h) throw 0;
+  us[o.u]=memUsers[o.u]=o.h; saveUsers(us);
+  for(const k in o.d) if(k.startsWith('tutien.')&&k.endsWith(':'+o.u)) localStorage.setItem(k,o.d[k]);
+  return o.u;
+}
 const hashPw=str=>{let h=2166136261; for(const ch of str) h=Math.imul(h^ch.codePointAt(0),16777619); return (h>>>0).toString(36)};
 function showAuth(){
   const box=document.createElement('div'); box.id='auth';
-  box.innerHTML='<form><h2>TU TIÊN ĐẠI CHIẾN</h2><div class="tabs"><button type="button">Đăng nhập</button><button type="button">Đăng ký</button></div><input name="u" placeholder="Tên tài khoản" autocomplete="username"><input name="p" type="password" placeholder="Mật khẩu"><input name="p2" type="password" placeholder="Nhập lại mật khẩu"><p></p><button class="go"></button><small>Tài khoản chỉ lưu trên máy này.</small></form>';
+  box.innerHTML='<form><h2>TU TIÊN ĐẠI CHIẾN</h2><div class="tabs"><button type="button">Đăng nhập</button><button type="button">Đăng ký</button></div><input name="u" placeholder="Tên tài khoản" autocomplete="username" autocapitalize="off" autocorrect="off"><input name="p" type="password" placeholder="Mật khẩu"><input name="p2" type="password" placeholder="Nhập lại mật khẩu"><p></p><button type="button" class="go"></button><small>Tài khoản chỉ lưu trên máy và trình duyệt này.</small><input name="code" placeholder="Dán mã sao lưu (nếu có)" autocomplete="off"><button type="button" class="imp">Khôi phục tài khoản</button></form>';
   document.body.append(box);
   const f=box.firstChild, tabs=f.querySelectorAll('.tabs button'), tabIn=tabs[0], tabUp=tabs[1], msg=f.querySelector('p'), go=f.querySelector('.go');
   let reg=!Object.keys(getUsers()).length;
   const set=v=>{reg=v; tabIn.className=v?'':'on'; tabUp.className=v?'on':''; f.p2.style.display=v?'':'none'; go.textContent=v?'Tạo tài khoản':'Vào game'; msg.textContent=''};
+  f.querySelector('.imp').onclick=()=>{ try{ const u=importAcc(f.code.value); set(false); f.u.value=u; msg.textContent='Đã khôi phục. Nhập mật khẩu để vào.' }catch(e){ msg.textContent='Mã không đúng, hoặc tên này đã có với mật khẩu khác.' } };
   tabIn.onclick=()=>set(false); tabUp.onclick=()=>set(true); set(reg);
   box.addEventListener('keydown',e=>e.stopPropagation());
-  f.onsubmit=e=>{
-    e.preventDefault();
-    const u=f.u.value.trim().toLowerCase(), pw=f.p.value, users=getUsers(), has=Object.prototype.hasOwnProperty.call(users,u);
-    const err=u.length<3?'Tên cần ít nhất 3 ký tự.':pw.length<4?'Mật khẩu cần ít nhất 4 ký tự.':reg&&has?'Tên này đã có người đăng ký.':reg&&pw!==f.p2.value?'Hai mật khẩu không giống nhau.':!reg&&!has?'Chưa có tài khoản này, hãy đăng ký.':!reg&&users[u]!==hashPw(u+':'+pw)?'Sai mật khẩu.':'';
+  const submit=()=>{
+    const users=getUsers(), raw=f.u.value.trim().toLowerCase(), u=[raw.normalize('NFC'),raw,raw.normalize('NFD')].find(n=>Object.prototype.hasOwnProperty.call(users,n))||raw.normalize('NFC');
+    let pw=f.p.value; if(!reg) pw=[pw,pw.normalize('NFC'),pw.normalize('NFD'),pw.trim()].find(v=>users[u]===hashPw(u+':'+v))??pw;
+    const has=Object.prototype.hasOwnProperty.call(users,u);
+    const err=u.length<3?'Tên cần ít nhất 3 ký tự.':pw.length<4?'Mật khẩu cần ít nhất 4 ký tự.':reg&&has?'Tên này đã có người đăng ký.':reg&&pw!==f.p2.value?'Hai mật khẩu không giống nhau.':!reg&&!has?'Máy/trình duyệt này chưa lưu tài khoản đó. Mở đúng nơi đã tạo, hoặc dán mã sao lưu.':!reg&&users[u]!==hashPw(u+':'+pw)?'Sai mật khẩu.':'';
     if(err){msg.textContent=err; return}
     if(reg){
       const first=!Object.keys(users).length;
       users[u]=memUsers[u]=hashPw(u+':'+pw);
+      saveUsers(users);
       try{
-        localStorage.setItem('tutien.users',JSON.stringify(users));
         if(first) for(const k of ['awake','chapter']){const old=localStorage.getItem('tutien.'+k); if(old!==null) localStorage.setItem('tutien.'+k+':'+u,old)} // giữ tiến trình cũ
       }catch(e){}
     }
     box.remove(); if(reg) enter(u); else bootScreen(()=>enter(u));
   };
+  go.onclick=submit; f.onsubmit=e=>e.preventDefault();
+  f.addEventListener('keydown',e=>{ if(e.key==='Enter'&&e.target.tagName==='INPUT'){ e.preventDefault(); submit() } });
+  try{localStorage.setItem('tutien.test','1'); localStorage.removeItem('tutien.test')}catch(e){ f.querySelector('small').textContent='⚠️ Chỗ này không lưu được tài khoản. Hãy mở file bằng Chrome hoặc Safari.' }
 }
 const css=document.createElement('style');
 css.textContent='#auth{position:fixed;inset:0;z-index:100;display:flex;align-items:center;justify-content:center;background:radial-gradient(circle at 50% 30%,#1e3a5f,#070b14 70%);padding:16px;overflow:auto}#auth form{width:100%;max-width:340px;display:flex;flex-direction:column;gap:10px;margin:auto;color:#e2e8f0;font-family:system-ui;text-align:center}#auth h2{color:#fde047}#auth .tabs{display:flex;gap:8px}#auth .tabs button{flex:1}#auth button,#auth input{padding:12px;border-radius:10px;border:1px solid #475569;font-size:16px;background:#0f172a;color:#fff}#auth button.on,#auth button.go{background:#b45309;border-color:#fde047;font-weight:700}#auth p{color:#fca5a5;min-height:18px;margin:0}';
@@ -2834,6 +2929,11 @@ again.onclick=()=>{
   loadSave(); renderLobby();
 };
 $('lobby').append(again);
+const bk=document.createElement('button'); bk.style.cssText=out.style.cssText; bk.textContent='💾 Sao chép mã sao lưu tài khoản';
+const bkBox=document.createElement('textarea'); bkBox.readOnly=true; bkBox.style.cssText='display:none;width:100%;height:70px';
+bk.onclick=()=>{ bkBox.value=exportAcc(); bkBox.style.display='block'; bkBox.select(); try{document.execCommand('copy')}catch(e){} bk.textContent='✅ Hãy lưu mã bên dưới ở nơi an toàn' };
+out.addEventListener('click',()=>{ bkBox.style.display='none'; bkBox.value=''; bk.textContent='💾 Sao chép mã sao lưu tài khoản' });
+$('lobby').append(bk,bkBox);
 
 /* ===== SOLO VỚI BẠN BÈ (máy chủ phòng tính trận, máy khách gửi nút bấm) ===== */
 function pvpPost(m){ if(pvp&&pvp.conn&&pvp.conn.open) pvp.conn.send(m) }
@@ -2843,7 +2943,7 @@ function pvpTick(inCS){
   if(pvp.guest){ if(moving!==pvp.sent){pvp.sent=moving; pvpPost({t:'in',k:'move',v:moving})} return }
   if(foe.hcd>0) foe.hcd--;
   if(!ended&&!inCS){
-    if(pvp.move){foe.x=Math.max(36,Math.min(724,foe.x+pvp.move*6.4)); foe.face=pvp.move}
+    if(pvp.move){foe.x=Math.max(170,Math.min(WW-170,foe.x+pvp.move*6.4)); foe.face=pvp.move}
     foe.ch=Math.min(MAXCH,foe.ch+.2);
     if(foe.j>0){ foe.vy-=.66; foe.j+=foe.vy; if(foe.j<=0){foe.j=0; foe.vy=0} }
   }
@@ -2923,11 +3023,11 @@ const solo=document.createElement('button'); solo.style.cssText=out.style.cssTex
 const COST=[14,18,22,35];
 const num=(v,lo,hi,d=lo)=>Number.isInteger(v)&&v>=lo&&v<=hi?v:d;
 const cleanName=s=>String(s||'Đạo hữu').slice(0,16);
-const seats=()=>R.st.mode==='boss'?2:4;
+const seats=()=>R.st.mode==='boss'?R.st.n:R.st.n*2;
 const lookOf=(c,k)=>SKINS[k]?{color:SKINS[k][0],trim:SKINS[k][1],aura:SKINS[k][2]}:baseLook[c];
 const wear=f=>{ if(f.ci<4) Object.assign(chars[f.ci],lookOf(f.ci,f.skin)) };
-const profile=()=>({name:cleanName(account),ci:R.myCi,skin:skinOf[R.myCi],lv:levelOf(xp).L});
-const seat=(p,id)=>({id,name:cleanName(p.name),ci:num(p.ci,0,3),skin:num(p.skin,0,2),lv:num(p.lv,1,100),ready:false});
+const profile=()=>({name:cleanName(account),ci:R.myCi,skin:skinOf[R.myCi],lv:levelOf(xp).L,g:gearMask()});
+const seat=(p,id)=>({id,name:cleanName(p.name),ci:num(p.ci,0,3),skin:num(p.skin,0,2),lv:num(p.lv,1,100),g:num(p.g,0,15,0),ready:false});
 
 function bagText(){ return Object.keys(ITEMS).filter(k=>bag[k]>0).map(k=>ITEMS[k][0]+' '+ITEMS[k][1]+' ×'+bag[k]).join(' · ') }
 
@@ -2956,7 +3056,7 @@ function roomQuit(why){
 function roomOpen(host,code){
   pvpClose(); roomLeave();
   const r=R={host,code,myCi:ci<4?ci:0,me:0,conns:new Map(),nextId:1,playing:false,st:null,f:[],tries:0};
-  if(host) r.st={mode:'boss',map:BOSSES[bossPick].map,boss:bossPick,slots:[seat(profile(),'h'),null,null,null]};
+  if(host) r.st={mode:'boss',map:BOSSES[bossPick].map,boss:bossPick,n:2,slots:[seat(profile(),'h'),null]};
   const alive=()=>R===r;
   const later=ms=>{ clearTimeout(r.timer); r.timer=setTimeout(heal,ms) };
   const heal=()=>{
@@ -2998,10 +3098,14 @@ function share(){
 const unready=()=>R.st.slots.forEach(s=>s&&(s.ready=false));
 function choose(m){ // đổi chế độ, bản đồ, boss
   const s=R.st;
-  if(m.mode==='boss'&&s.mode!=='boss'){
-    const here=s.slots.filter(Boolean); if(here.length>2) return false;
-    s.slots=[here[0]||null,here[1]||null,null,null]; s.mode='boss'; s.map=BOSSES[s.boss].map;
-  } else if(m.mode==='team') s.mode='team';
+  if(m.mode||m.n!==undefined){
+    const mode=m.mode==='team'||m.mode==='boss'?m.mode:s.mode, n=num(m.n,2,6,s.n), size=mode==='boss'?n:n*2;
+    const here=s.slots.filter(Boolean).sort((a,b)=>(b.id==='h')-(a.id==='h')); if(here.length>size) return false;
+    s.slots=Array(size).fill(null);
+    here.forEach((p,i)=>s.slots[mode==='boss'?i:(i%2)*n+(i>>1)]=p);
+    if(mode==='boss') s.map=BOSSES[s.boss].map;
+    s.mode=mode; s.n=n;
+  }
   if(m.boss!==undefined){ s.boss=num(m.boss,0,2,s.boss); s.map=BOSSES[s.boss].map }
   if(m.map!==undefined) s.map=num(m.map,0,3,s.map);
   unready(); return true;
@@ -3072,8 +3176,9 @@ function roomPage(){
   const s=R.st, me=s.slots[R.me], boss=s.mode==='boss';
   if(!me) return;
   let row=el('div','row2');
-  btn('👹 2 người đánh Boss',()=>doAct({t:'pick',mode:'boss'}),boss?'on':'',row);
-  btn('⚔ Đấu 2vs2',()=>doAct({t:'pick',mode:'team'}),boss?'':'on',row);
+  btn('👹 Đánh Boss',()=>doAct({t:'pick',mode:'boss'}),boss?'on':'',row);
+  btn('⚔ Đấu đội',()=>doAct({t:'pick',mode:'team'}),boss?'':'on',row);
+  row=el('div','row4'); for(const n of [2,3,4,5,6]) btn(boss?n+' đánh boss':n+'vs'+n,()=>doAct({t:'pick',n}),s.n===n?'on':'',row);
   if(boss&&s.slots.filter(Boolean).length<2) el('p','warn','Đang chờ bạn vào phòng…');
   const group=(title,list)=>{
     el('h3','',title);
@@ -3087,7 +3192,8 @@ function roomPage(){
       el('span',p.ready||p.id==='h'?'ok':'',p.id==='h'?'👑 Chủ phòng':p.ready?'✅ Sẵn sàng':'⏳ Đang chọn',b);
     }
   };
-  if(boss) group('Đội của bạn',[0,1]); else { group('🔵 Đội Xanh',[0,1]); group('🔴 Đội Đỏ',[2,3]) }
+  const ids=(a)=>Array.from({length:s.n},(_,i)=>a+i);
+  if(boss) group('Đội của bạn',ids(0)); else { group('🔵 Đội Xanh',ids(0)); group('🔴 Đội Đỏ',ids(s.n)) }
   el('h3','','Tu sĩ của bạn');
   row=el('div','row4');
   for(let k=0;k<4;k++) btn(chars[k].name,()=>{ R.myCi=k; doAct({t:'set',ci:k,skin:skinOf[k]}) },me.ci===k?'on':'',row);
@@ -3108,7 +3214,7 @@ function roomPage(){
 function roomMenu(prefill){
   roomLeave(); pvpClose();
   const box=document.createElement('div'); box.id='room';
-  box.innerHTML='<div class="in"><h2>👥 Chơi cùng bạn bè</h2><p>2 người đánh boss chung hoặc đấu 2vs2. Máy nào cũng cần có mạng.</p><button class="gold big mk">Tạo phòng mới</button><h3>Hoặc vào phòng của bạn</h3><input inputmode="numeric" maxlength="5" placeholder="Mã phòng 5 số"><button class="join">Vào phòng</button><p class="warn"></p><button class="x">Đóng</button></div>';
+  box.innerHTML='<div class="in"><h2>👥 Chơi cùng bạn bè</h2><p>2–6 người đánh boss chung hoặc đấu 2vs2 đến 6vs6. Máy nào cũng cần có mạng.</p><button class="gold big mk">Tạo phòng mới</button><h3>Hoặc vào phòng của bạn</h3><input inputmode="numeric" maxlength="5" placeholder="Mã phòng 5 số"><button class="join">Vào phòng</button><p class="warn"></p><button class="x">Đóng</button></div>';
   document.body.append(box);
   const q=c=>box.querySelector(c), inp=q('input'); inp.value=prefill||'';
   box.addEventListener('keydown',e=>e.stopPropagation());
@@ -3123,34 +3229,34 @@ function hostStart(){
   if(R.playing||!others.length||others.some(p=>!p.ready)) return;
   const list=[];
   for(let i=0;i<seats();i++){
-    const p=s.slots[i], team=i<2?0:1;
-    if(p) list.push({id:p.id,name:p.name,ci:p.ci,skin:p.skin,lv:p.lv,team,human:true});
+    const p=s.slots[i], team=s.mode==='boss'||i<s.n?0:1;
+    if(p) list.push({id:p.id,name:p.name,ci:p.ci,skin:p.skin,lv:p.lv,g:p.g,team,human:true});
     else if(s.mode==='team') list.push({id:null,name:'Máy',ci:(i+1)%4,skin:0,lv:1,team,human:false});
   }
   if(s.mode==='boss') list.push({id:null,name:BOSSES[s.boss].name,ci:4+s.boss,skin:0,lv:1,team:1,human:false,boss:true});
-  const base={mode:s.mode,map:s.map,boss:s.boss,list};
+  const base={mode:s.mode,map:s.map,boss:s.boss,n:s.n,list};
   for(const [c,id] of R.conns) send(c,{t:'go',cfg:{...base,me:list.findIndex(f=>f.id===id)}});
   begin({...base,me:list.findIndex(f=>f.id==='h')});
 }
 function fighter(p,i,cfg){
   const bonus=cfg.mode==='boss'&&!p.boss?p.lv-1:0, diffOf=cfg.mode==='boss'?BOSSES[cfg.boss].diff:1;
-  const max=p.boss?BOSSES[cfg.boss].hp:MAXHP+bonus*40, x0=p.boss?620:p.team?590+i%2*80:110+i%2*80;
-  return {...p,x:x0,tx:x0,y:320,max,hp:max,mch:MAXCH+bonus*5,ch:MAXCH+bonus*5,mul:1+bonus*.03,cds:[0,0,0,0],j:0,vy:0,face:p.team?-1:1,attack:0,dcd:0,dash:0,hcd:0,move:0,charge:0,rev:0,
+  const k=i%(cfg.n||2), base=p.boss?BOSSES[cfg.boss].hp:MAXHP+bonus*40, x0=p.boss?620:p.team?700-k*48:60+k*48, gear=gearOf(cfg.mode==='boss'&&!p.boss?p.g||0:0), max=base+gear.hp;
+  return {...p,extra:gear.dmg,x:x0,tx:x0,y:320,max,hp:max,mch:MAXCH+bonus*5,ch:MAXCH+bonus*5,mul:1+bonus*.03,cds:[0,0,0,0],j:0,vy:0,face:p.team?-1:1,attack:0,dcd:0,dash:0,hcd:0,move:0,charge:0,rev:0,
     diff:diffOf,skillT:90+i*25,atkT:40,jumpT:120+i*30,thinkT:0,aim:null,conn:p.id&&[...R.conns].find(([,id])=>id===p.id)?.[0]||null};
 }
 function begin(cfg){
   const r=R; matchId++; r.cfg=cfg; r.playing=true; r.over=false; r.ev=[]; r.frame=0;
-  r.f=cfg.list.map((p,i)=>fighter(p,i,cfg)); r.me=cfg.me;
+  r.pend=null; r.f=cfg.list.map((p,i)=>fighter(p,i,cfg)); r.me=cfg.me;
   const me=r.f[cfg.me];
   player=me; foe=r.f.find(f=>f.team!==me.team); ci=me.ci; ni=foe.ci; mi=cfg.map;
   wear(me); shots=[]; sparks=[]; trails=[]; rings=[]; pops=[]; bursts=[]; casts=[]; booms=[]; blasts=[]; ghosts=[]; elems=[]; hazards=[]; hazardTimer=240;
   shake=flash=cd=0; ended=false; endPlayed=false; cutscene=null; cutin=null; moving=0; r.sent=0; stopVoice();
   $('room')?.remove(); $('roomend')?.remove();
-  $('mapname').textContent=maps[mi].name; $('state').textContent=cfg.mode==='boss'?'Đánh boss chung':'Đấu 2vs2';
+  $('mapname').textContent=maps[mi].name; $('state').textContent=cfg.mode==='boss'?'Đánh boss chung':'Đấu '+cfg.n+'vs'+cfg.n;
   document.body.classList.add('fight'); scrollTo(0,0); inBattle=true;
   $('lobby').classList.add('hidden'); $('battleUI').classList.remove('hidden'); $('reset').style.display='none';
   $('hit').style.opacity=1; skinButtons();
-  $('msg').textContent=cfg.mode==='boss'?'Cùng hạ '+BOSSES[cfg.boss].name+'! Đứng cạnh đồng đội gục ngã để cứu.':'Trận 2vs2 bắt đầu!';
+  $('msg').textContent=cfg.mode==='boss'?'Cùng hạ '+BOSSES[cfg.boss].name+'! Đứng cạnh đồng đội gục ngã để cứu.':'Trận '+cfg.n+'vs'+cfg.n+' bắt đầu!';
 }
 function backToRoom(){
   if(!R) return;
@@ -3164,7 +3270,7 @@ function backToRoom(){
 const emit=(...e)=>{ R.ev.push(e); playEv(e) };
 const foesOf=f=>R.f.filter(o=>o.team!==f.team&&o.hp>0);
 const nearest=f=>foesOf(f).sort((a,b)=>Math.abs(a.x-f.x)-Math.abs(b.x-f.x))[0];
-const clampX=v=>Math.max(36,Math.min(724,v));
+const clampX=v=>Math.max(170,Math.min(WW-170,v));
 function hurt(o,d){ o.hp=Math.max(0,o.hp-d); if(o.hp<=0){ o.move=0; o.dash=0; o.charge=0 } }
 function jump(f){ if(!f.j){ f.j=1; f.vy=13; emit('jump',R.f.indexOf(f)) } }
 function dash(f,dir){ if(f.dcd>0) return; f.dash=11; f.dashDir=dir||f.face; f.dcd=120; emit('dash',R.f.indexOf(f)) }
@@ -3177,11 +3283,14 @@ function punch(f){
 }
 function cast(f,n){
   if(f.ch<COST[n-1]||f.cds[n-1]>0||f.charge>0) return false;
+  const cine4=n===4&&f.human&&f.ci<4; if(cine4&&R.pend) return false;
+  const ex=f.extra||0;
   f.cds[n-1]=COOLDOWN[n-1]*(f.boss?42:60); f.ch-=COST[n-1];
-  if(n===4) f.charge=45;
+  if(cine4) R.pend={f,dmg:Math.round(40*f.mul)+ex};
+  else if(n===4) f.charge=45;
   else {
-    const col=chars[f.ci].aura, dmg=Math.round(BASE[n-1]*f.mul);
-    if(n===3) for(let k=0;k<3;k++) shots.push({x:f.x+f.face*16,y:f.y-(f.j||0)-72+k*13,v:f.face*8.2,life:65,r:10,col,damage:Math.round(10*f.mul),type:1,team:f.team,who:f.ci});
+    const col=chars[f.ci].aura, dmg=Math.round(BASE[n-1]*f.mul)+ex;
+    if(n===3) for(let k=0;k<3;k++) shots.push({x:f.x+f.face*16,y:f.y-(f.j||0)-72+k*13,v:f.face*8.2,life:65,r:10,col,damage:Math.round(10*f.mul+ex/3),type:1,team:f.team,who:f.ci});
     else shots.push({x:f.x+f.face*26,y:f.y-(f.j||0)-86,v:f.face*9.5,life:70,r:13,col,damage:dmg,type:0,team:f.team,who:f.ci});
   }
   emit('cast',R.f.indexOf(f),n);
@@ -3221,7 +3330,7 @@ function simulate(){
     if(f.dash>0){ f.dash--; f.x=clampX(f.x+f.dashDir*17) }
     if(f.human){ if(f.move){ f.x=clampX(f.x+f.move*6.4); f.face=f.move } } else think(f);
     if(f.charge>0&&--f.charge===0){
-      shots.push({x:f.x+f.face*30,y:f.y-(f.j||0)-90,v:f.face*5.5,life:90,r:28,col:chars[f.ci].aura,damage:Math.round(40*f.mul),type:2,team:f.team,who:f.ci});
+      shots.push({x:f.x+f.face*30,y:f.y-(f.j||0)-90,v:f.face*5.5,life:90,r:28,col:chars[f.ci].aura,damage:Math.round(40*f.mul)+ex,type:2,team:f.team,who:f.ci});
       emit('release',R.f.indexOf(f));
     }
   }
@@ -3238,7 +3347,7 @@ function simulate(){
     if(--hazardTimer<=0){
       hazardTimer=rage?220:330;
       R.f.filter(f=>!f.boss&&f.hp>0).forEach((f,i)=>hazards.push({x:f.x,f:-i*10}));
-      if(rage) hazards.push({x:rand(40,720),f:-24},{x:rand(40,720),f:-40});
+      if(rage) hazards.push({x:rand(170,WW-170),f:-24},{x:rand(170,WW-170),f:-40});
       emit('warn',rage?1:0);
     }
     for(const h of hazards){
@@ -3253,7 +3362,7 @@ function simulate(){
     const p=shots[i]; p.x+=p.v; p.life--;
     const o=R.f.find(f=>f.team!==p.team&&f.hp>0&&!(f.dash>0)&&Math.abs(p.x-f.x)<(f.boss?36:28)&&Math.abs(p.y-(f.y-(f.j||0)-82))<(f.boss?88:68));
     if(o){ hurt(o,p.damage); p.life=0; emit('hit',R.f.indexOf(o),p.col,p.type,p.who) }
-    if(p.life<=0||p.x<-50||p.x>810) shots.splice(i,1);
+    if(p.life<=0||p.x<-50||p.x>WW+50) shots.splice(i,1);
   }
   const up=[0,1].map(tm=>R.f.some(f=>f.team===tm&&f.hp>0));
   if(!up[0]||!up[1]){
@@ -3263,6 +3372,7 @@ function simulate(){
       const items={linhthach:(cfg.boss+1)*10+Math.floor(rand(0,6))};
       items[['huyet','hoa','ma'][cfg.boss]]=1;
       if(Math.random()<.3) items.dan=1;
+      items[dropGear(cfg.boss)]=1;
       reward={exp:[400,900,2000][cfg.boss],items};
     } else reward={exp:80,items:{linhthach:5}};
     const msg={t:'end',win,reward};
@@ -3291,7 +3401,10 @@ function playEv([kind,i,a,b,c]){
     const col=chars[f.ci].aura;
     casts.push({o:f,col,n:a,f:0,max:a===4?45:30,big:a===4?2:1});
     if(a===4) sfx.ult(); else sfx.skill();
-    if(a===4||f===player) showCutin(f.ci,a,f.team!==player.team);
+    if(a===4&&f.human&&f.ci<4){
+      const tg=nearest(f)||foe; wear(f); awkNow=false;
+      playUlt(f.ci,tg.ci,()=>{ const p=R&&R.host&&R.pend; if(!p) return; R.pend=null; const o=nearest(p.f); if(o&&!R.over){ hurt(o,p.dmg); emit('hit',R.f.indexOf(o),chars[p.f.ci].aura,2,p.f.ci) } });
+    } else if(a===4||f===player) showCutin(f.ci,a,f.team!==player.team);
     say(f.ci,a); particle(f.x+f.face*28,f.y-82-(f.j||0),col,18,4.5);
     $('msg').textContent=(f===player?'':f.name+': ')+chars[f.ci].skills[a-1]+'!';
   } else if(kind==='release'){ particle(f.x+f.face*32,f.y-88,chars[f.ci].aura,35,7); addRing(f.x+f.face*30,f.y-88,chars[f.ci].aura,70); flash=14; sfx.blast() }
@@ -3320,7 +3433,7 @@ function finish(m){
     const el=(tag,text,cls)=>{ const e=document.createElement(tag); e.textContent=text; if(cls) e.className=cls; d.append(e); return e };
     el('h2',won?'🏆 CHIẾN THẮNG!':'💀 THẤT BẠI');
     if(got){
-      el('p',r.cfg.mode==='boss'?'Cả hai cùng nhận:':'Đội thắng nhận:');
+      el('p',r.cfg.mode==='boss'?'Cả đội cùng nhận:':'Đội thắng nhận:');
       el('p','⭐ +'+got.exp+' EXP','it');
       for(const k in got.items) if(ITEMS[k]) el('p',ITEMS[k][0]+' '+ITEMS[k][1]+' ×'+got.items[k],'it');
     } else el('p','Trận này chưa có thưởng. Luyện thêm rồi phục thù!');
@@ -3340,8 +3453,8 @@ function roomFrame(){
   const r=R, me=player;
   if(!r.over){
     music();
-    if(r.host){ me.move=moving; r.frame++; simulate(); if(!r.over&&r.frame%3===0) sendSnap() }
-    else {
+    if(r.host&&!(cine&&cine.kind==='ult')){ me.move=moving; r.frame++; simulate(); if(!r.over&&r.frame%3===0) sendSnap() }
+    else if(!r.host){
       if(moving!==r.sent){ r.sent=moving; toHost({t:'in',k:'move',v:moving}) }
       for(const f of r.f){ f.x+=(f.tx-f.x)*.4; if(f.attack>0) f.attack--; if(f.dcd>0) f.dcd--; f.cds=f.cds.map(v=>v>0?v-1:0) }
       for(const p of shots) p.x+=p.v;
@@ -3356,7 +3469,7 @@ function roomFrame(){
     b.style.opacity=left||poor?.45:1;
   }
   { const b=$('dash'), left=Math.ceil((me.dcd||0)/60), label='💨 Lướt'+(left?' ⏳'+left+'s':''); if(b.textContent!==label) b.textContent=label; b.style.opacity=left?.45:1 }
-  x.save(); scenery(); drawTrails(); drawCasts();
+  follow(me,foe); x.save(); scenery(camX); x.save(); x.translate(-camX,0); drawTrails(); drawCasts();
   for(const f of r.f){
     if(f.hp>0&&(f.dash>0||f.runK>.6)&&t%3===0){ addTrail(f.x-f.face*18,f.y-50-(f.j||0),chars[f.ci].aura); ghosts.push({x:f.x,y:f.y-(f.j||0),col:chars[f.ci].aura,life:12}) }
   }
@@ -3379,25 +3492,27 @@ function roomFrame(){
   }
   x.textAlign='left';
   for(let i=shots.length-1;i>=0;i--) drawShot(shots[i]);
-  drawSparks(); drawElements(); drawBig(); drawFx(); drawCutin(); drawFlash();
+  drawSparks(); drawElements(); drawBig(); drawFx(); x.restore(); drawCutin(); drawFlash();
   x.restore();
   roomHud();
 }
 function roomHud(){
   const me=player, row=[0,0];
   for(const f of R.f){
-    const right=f.team!==me.team, side=right?1:0, w=f.boss?330:240, x0=right?W-w-8:8, y0=8+row[side]++*48;
+    const right=f.team!==me.team, side=right?1:0, w=f.boss?330:240, x0=right?W-w-8:8, y0=8, z=R.cfg.n>2?.6:1, ax=right?W-8:8;
+    x.save(); x.translate(ax,8+row[side]++*48*z); x.scale(z,z); x.translate(-ax,-8);
     x.fillStyle='#070b14b8'; x.fillRect(x0,y0,w,44);
     x.font='900 14px system-ui'; x.textBaseline='middle'; x.textAlign='left'; x.fillStyle=chars[f.ci].aura;
     x.fillText(f.boss?f.name:f.name+(f===me?' (Bạn)':'')+' · '+chars[f.ci].name,x0+6,y0+11,w-12);
     rect(x0+6,y0+21,w-12,13,'#1e293b'); rect(x0+6,y0+21,(w-12)*Math.max(0,f.hp/f.max),13,right?'#ef4444':'#22c55e');
     rect(x0+6,y0+36,w-12,4,'#1e293b'); rect(x0+6,y0+36,(w-12)*Math.max(0,f.ch/f.mch),4,'#0ea5e9');
     x.font='bold 11px system-ui'; x.textAlign='center'; x.fillStyle='#fff'; x.fillText(f.hp>0?Math.ceil(f.hp)+' / '+f.max:'Gục ngã',x0+w/2,y0+28);
+    x.restore();
   }
   x.textAlign='left'; x.textBaseline='alphabetic';
 }
 css.textContent+='#room,#roomend{position:fixed;inset:0;z-index:90;overflow:auto;color:#e2e8f0;font-family:system-ui;text-align:center}#room{background:radial-gradient(120% 60% at 50% 0,#3b1464,#14082b 45%,#05030d);padding:max(14px,env(safe-area-inset-top)) 12px calc(20px + env(safe-area-inset-bottom))}#room .in{max-width:460px;margin:0 auto;display:flex;flex-direction:column;gap:8px}#room h2{color:#fde047}#room h3{font-size:14px;color:#fde68a;margin-top:8px}#room button,#room input,#roomend button{padding:12px;border-radius:12px;font-size:14px;touch-action:manipulation}#room input{background:#0f172a;color:#fff;border:1px solid #475569;text-align:center;font-size:20px}#room button.on{border:2px solid #fde047;background:linear-gradient(180deg,#7f1d1d,#450a0a)}#room .gold,#roomend .gold{background:linear-gradient(180deg,#d97706,#92400e);border-color:#fde047;color:#fff}#room .big{font-size:17px;padding:16px;margin-top:8px}#room button:disabled{opacity:.5}#room .row2,#room .row4{display:grid;grid-template-columns:1fr 1fr;gap:8px}#room .row4{grid-template-columns:repeat(4,1fr)}#room .row4 button{font-size:11px;padding:12px 2px}#room .code{font:900 44px system-ui;letter-spacing:8px;color:#fde047}#room .warn{color:#fca5a5;min-height:18px}#room .seat{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-height:150px;font-size:12px;white-space:pre-line;overflow-wrap:anywhere}#room .seat canvas{width:60px;height:60px;border:0;background:none;box-shadow:none}#room .seat .ok{color:#86efac}#roomend{background:#000a;display:flex;align-items:center;justify-content:center;padding:16px}#roomend>div{width:100%;max-width:340px;background:#140c28;border:2px solid #fbbf24;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:8px;margin:auto}#roomend .it{font-size:17px;font-weight:800;color:#fde68a}';
-const friends=document.createElement('button'); friends.style.cssText=out.style.cssText+';background:linear-gradient(180deg,#d97706,#92400e);border-color:#fde047;font-size:15px'; friends.textContent='👥 Phòng bạn bè: đánh boss 2 người · 2vs2'; friends.onclick=()=>roomMenu(); $('lobby').prepend(friends);
+const friends=document.createElement('button'); friends.style.cssText=out.style.cssText+';background:linear-gradient(180deg,#d97706,#92400e);border-color:#fde047;font-size:15px'; friends.textContent='👥 Phòng bạn bè: đánh boss 2–6 người · 2vs2–6vs6'; friends.onclick=()=>roomMenu(); $('lobby').prepend(friends);
 let saved=''; try{saved=localStorage.getItem('tutien.session')||''}catch(e){}
 bootScreen(()=>{ if(saved&&Object.prototype.hasOwnProperty.call(getUsers(),saved)) enter(saved); else showAuth(); });
 requestAnimationFrame(hall);

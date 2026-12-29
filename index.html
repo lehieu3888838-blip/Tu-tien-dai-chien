@@ -3491,8 +3491,7 @@ function pvpMenu(){
       open();
     };
     st('Đang kết nối…');
-    if(window.Peer) return run();
-    const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js'; sc.onload=run; sc.onerror=()=>st('Không tải được phần kết nối. Kiểm tra mạng.'); document.head.append(sc);
+    run();
   };
   q('.mk').onclick=()=>connect(true); q('.join').onclick=()=>connect(false);
 }
@@ -3512,13 +3511,86 @@ const seat=(p,id)=>({id,name:cleanName(p.name),ci:num(p.ci,0,3),skin:num(p.skin,
 function bagText(){ return Object.keys(ITEMS).filter(k=>bag[k]>0).map(k=>ITEMS[k][0]+' '+ITEMS[k][1]+' ×'+bag[k]).join(' · ') }
 
 /* ---------- kết nối ---------- */
-/* Mạng 4G hay chặn kết nối trực tiếp: có máy chủ TURN riêng thì điền vào đây, ví dụ {urls:'turn:...',username:'...',credential:'...'} */
-const TURN=[];
-const newPeer=id=>{ const o=TURN.length?{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},...TURN]}}:{}; return id?new Peer(id,o):new Peer(o) };
-function loadPeer(ok,fail){
-  if(window.Peer) return ok();
-  const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js'; sc.onload=ok; sc.onerror=fail; document.head.append(sc);
+/* ===== KẾT NỐI QUA MÁY CHỦ TRUNG GIAN (MQTT/WebSocket) - không cần 2 máy nối trực tiếp ===== */
+const BROKERS=['wss://broker.emqx.io:8084/mqtt','wss://broker.hivemq.com:8884/mqtt'];
+let relayTurn=0;
+class Emitter{ constructor(){ this.h={} } on(e,f){ (this.h[e]=this.h[e]||[]).push(f) } emit(e,a){ (this.h[e]||[]).forEach(f=>f(a)) } }
+const mqStr=s=>{ const b=new TextEncoder().encode(s); return [b.length>>8,b.length&255,...b] };
+function mqPack(type,body){ const len=[]; let n=body.length; do{ let d=n%128; n=Math.floor(n/128); len.push(n?d|128:d) }while(n); const out=new Uint8Array(1+len.length+body.length); out[0]=type; out.set(len,1); out.set(body,1+len.length); return out }
+function mqOpen(url,topics,onReady,onMsg,onDown){
+  const ws=new WebSocket(url,'mqtt'); ws.binaryType='arraybuffer';
+  let buf=new Uint8Array(0), ping=0, dead=false, last=Date.now(), pid=0;
+  const down=()=>{ if(dead) return; dead=true; clearInterval(ping); clearTimeout(limit); try{ws.close()}catch(e){} onDown() };
+  const raw=p=>{ if(!dead&&ws.readyState===1) ws.send(p) };
+  const limit=setTimeout(down,7000);
+  const link={ sub:t=>raw(mqPack(0x82,[0,(pid=pid%200+1),...mqStr(t),0])), pub:(t,s)=>raw(mqPack(0x30,[...mqStr(t),...new TextEncoder().encode(s)])), close:()=>{ dead=true; clearInterval(ping); clearTimeout(limit); try{ws.close()}catch(e){} } };
+  ws.onopen=()=>raw(mqPack(0x10,[...mqStr('MQTT'),4,2,0,30,...mqStr('tt'+Math.random().toString(36).slice(2,12))]));
+  ws.onclose=ws.onerror=down;
+  ws.onmessage=e=>{
+    last=Date.now();
+    const add=new Uint8Array(e.data), all=new Uint8Array(buf.length+add.length); all.set(buf); all.set(add,buf.length); buf=all;
+    while(buf.length>1){
+      let len=0, mul=1, i=1, d;
+      do{ if(i>=buf.length) return; d=buf[i++]; len+=(d&127)*mul; mul*=128 }while(d&128);
+      if(buf.length<i+len) return;
+      const type=buf[0]>>4, body=buf.subarray(i,i+len); buf=buf.slice(i+len);
+      if(type===2){ if(body[1]) return down(); topics.forEach(link.sub); ping=setInterval(()=>{ if(Date.now()-last>40000) down(); else raw(mqPack(0xC0,[])) },10000); if(!topics.length){ clearTimeout(limit); onReady(); onReady=()=>{} } }
+      else if(type===9){ clearTimeout(limit); onReady(); onReady=()=>{} }
+      else if(type===3){ const n=body[0]*256+body[1]; onMsg(new TextDecoder().decode(body.subarray(2,2+n)),new TextDecoder().decode(body.subarray(2+n))) }
+    }
+  };
+  return link;
 }
+class RelayConn extends Emitter{
+  constructor(out){ super(); this.out=out; this.open=false; this.closed=false; this.last=Date.now(); this.beat=setInterval(()=>this.tick(),2000) }
+  tick(){ if(this.open){ this.out('p'); if(Date.now()-this.last>45000) this.close() } else this.hello&&this.hello() }
+  ready(){ if(this.open||this.closed) return; this.open=true; this.last=Date.now(); this.emit('open') }
+  send(m){ if(this.open) this.out('d',m) }
+  close(){ if(this.closed) return; this.out('x'); this.end() }
+  end(){ if(this.closed) return; this.closed=true; this.open=false; clearInterval(this.beat); this.drop&&this.drop(); this.emit('close') }
+  got(k,d){ this.last=Date.now(); if(k==='d') this.emit('data',d); else if(k==='x') this.end() }
+}
+class Relay extends Emitter{
+  constructor(id){
+    super(); this.id=id||null; this.conns=new Map(); this.links=[]; this.destroyed=false; this.disconnected=false;
+    this.urls=id?BROKERS:[BROKERS[relayTurn++%BROKERS.length]]; // chủ phòng nghe cả 2, khách đổi máy chủ mỗi lần thử
+    this.reconnect();
+  }
+  reconnect(){
+    if(this.destroyed) return;
+    this.disconnected=false; this.links.forEach(l=>l&&l.close());
+    let live=this.urls.length, opened=false;
+    this.links=this.urls.map((url,n)=>{
+      const topics=this.id?['tutiendc1/'+this.id+'/up']:[...this.conns.values()].map(c=>c.down);
+      return mqOpen(url,topics,()=>{ if(this.destroyed||opened) return; opened=true; this.emit('open') },
+        (t,s)=>this.receive(n,t,s),
+        ()=>{ if(this.destroyed||--live>0) return; this.disconnected=true; this.emit('disconnected') });
+    });
+  }
+  connect(host){
+    const cid=Math.random().toString(36).slice(2,12), base='tutiendc1/'+host+'/';
+    const c=new RelayConn((k,d)=>this.links[0]&&this.links[0].pub(base+'up',JSON.stringify({c:cid,k,d})));
+    c.down=base+'down/'+cid; c.drop=()=>this.conns.delete(cid);
+    c.hello=()=>this.links[0]&&this.links[0].pub(base+'up',JSON.stringify({c:cid,k:'open'}));
+    this.conns.set(cid,c); this.links[0].sub(c.down); setTimeout(()=>{ if(!c.closed&&!c.open) c.hello() },300);
+    return c;
+  }
+  receive(n,topic,s){
+    let m; try{m=JSON.parse(s)}catch(e){return}
+    if(!this.id){ const c=this.conns.get(topic.split('/').pop()); if(!c) return; if(m.k==='ok') c.ready(); else c.got(m.k,m.d); return }
+    if(typeof m.c!=='string') return;
+    let c=this.conns.get(m.c);
+    const out=(k,d)=>this.links[n]&&this.links[n].pub('tutiendc1/'+this.id+'/down/'+m.c,JSON.stringify({k,d}));
+    if(m.k==='open'){
+      if(c) return out('ok');
+      c=new RelayConn(out); c.drop=()=>this.conns.delete(m.c); this.conns.set(m.c,c);
+      this.emit('connection',c); if(c.closed) return; out('ok'); c.ready();
+    } else if(c) c.got(m.k,m.d); else if(m.k!=='x') out('x');
+  }
+  destroy(){ if(this.destroyed) return; [...this.conns.values()].forEach(c=>c.close()); this.destroyed=true; this.links.forEach(l=>setTimeout(()=>l.close(),100)) }
+}
+const newPeer=id=>new Relay(id);
+function loadPeer(ok){ setTimeout(ok,0) }
 const send=(c,m)=>{ if(c&&c.open) c.send(m) };
 const toAll=m=>{ for(const c of R.conns.keys()) send(c,m) };
 const toHost=m=>send(R.conn,m);

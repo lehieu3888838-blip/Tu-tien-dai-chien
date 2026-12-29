@@ -3171,31 +3171,31 @@ function openBag(){
 }
 // mỗi chiêu một câu thoại; câu thứ 4 là lời dẫn dài trước khi hô chiêu
 const LINES=[
-  ['Kiếm ta vừa rời vỏ, ngươi đỡ cho kỹ!','Gió nổi rồi, đừng hòng chạy!','Ba kiếm này, xem ngươi tránh đâu!','Mười năm mài một thanh kiếm, hôm nay ta vì chúng sinh mà rút. Trời đất làm chứng, một kiếm này định càn khôn!'],
-  ['Lôi đình nghe lệnh ta!','Sét đã giáng, ngươi còn đứng được sao?','Ba tầng sấm dữ, tiếp chiêu!','Chín tầng mây cuộn, vạn đạo lôi quang hội tụ nơi đầu ngón tay ta. Kẻ nghịch thiên, hãy chịu thiên kiếp!'],
-  ['Lá rụng cũng hóa thành đao.','Rừng xanh đang gọi ngươi đó.','Ba nhịp độc phong, cẩn thận!','Vạn mộc hồi sinh, linh xà thức giấc. Ta mượn sinh khí của núi rừng, chôn vùi mọi tà ma tại đây!'],
-  ['Nếm thử lửa của ta!','Nóng chưa? Mới bắt đầu thôi!','Ba đóa hỏa liên, nở!','Tro tàn chưa phải điểm cuối, phượng hoàng tắm lửa mà sinh. Hôm nay ta đốt cả trời xanh, để ngươi biết thế nào là chân hỏa!']
+  ['我剑已出鞘，你接好了！','起风了，休想逃！','这三剑，看你往哪儿躲！','十年磨一剑，今日为苍生而拔。天地为证，一剑定乾坤！'],
+  ['雷霆听我号令！','天雷已落，你还站得住吗？','三重怒雷，接招！','九天云涌，万道雷光聚于指尖。逆天之人，受我天劫！'],
+  ['落叶亦可化为刀。','青山在呼唤你。','三叠毒风，当心了！','万木复苏，灵蛇觉醒。我借山林生机，将邪魔尽葬于此！'],
+  ['尝尝我的烈火！','烫不烫？这才刚开始！','三朵火莲，绽放！','灰烬并非终点，凤凰浴火重生。今日我焚尽苍穹，让你见识真火！']
 ];
 let introAt=0, lineTimer=0, lineId=0;
 {
   const S=say, V=stopVoice;
   stopVoice=()=>{ lineId++; V(); clearTimeout(lineTimer); if(window.speechSynthesis) speechSynthesis.cancel(); };
   const tts=window.speechSynthesis;
-  const viVoice=()=>tts&&tts.getVoices().find(v=>v.lang.replace('_','-').toLowerCase().startsWith('vi'));
+  const zhVoice=()=>{ if(!tts) return; const all=tts.getVoices(), tag=v=>v.lang.replace('_','-').toLowerCase(); return all.find(v=>/^(zh|cmn)-(hans-)?cn/.test(tag(v)))||all.find(v=>/^(zh|cmn)/.test(tag(v))&&!/hk|yue/.test(tag(v))); };
   if(tts){ tts.getVoices(); // mở khoá giọng đọc ở lần chạm đầu (iPhone cần)
     document.addEventListener('click',()=>{ const u=new SpeechSynthesisUtterance(' '); u.volume=0; tts.speak(u); },{once:true}); }
   say=(who,n)=>{
     const w=chars[who].base??who, inCine=cine&&cine.kind==='ult';
     if(muted||(cine&&!inCine)) return S(who,n);
     if(n===4&&inCine&&Date.now()-introAt<9000) return S(who,n); // lần hai: hô tên chiêu
-    const vi=viVoice();
-    if(!vi) return S(who,n); // máy không có giọng Việt: phát tiếng hô có sẵn
+    const zh=zhVoice();
+    if(!zh) return S(who,n); // máy không có giọng Trung: phát tiếng hô có sẵn
     if(n===4) introAt=Date.now();
     stopVoice();
     const id=lineId; let done=false, started=false;
     const next=()=>{ if(done||id!==lineId) return; done=true; clearTimeout(lineTimer); if(!(inCine&&n===4&&started)) S(who,n); };
-    const u=new SpeechSynthesisUtterance(LINES[w][n-1]); u.voice=vi; u.lang=vi.lang; u.volume=1; u.rate=n===4?1.15:1.3; u.pitch=[1,.8,1.3,1.1][w];
-    u.onstart=()=>{ started=true; clearTimeout(lineTimer); lineTimer=setTimeout(next,u.text.length*100+1000); };
+    const u=new SpeechSynthesisUtterance(LINES[w][n-1]); u.voice=zh; u.lang=zh.lang; u.volume=1; u.rate=n===4?1.1:1.15; u.pitch=[1,.8,1.3,1.1][w];
+    u.onstart=()=>{ started=true; clearTimeout(lineTimer); lineTimer=setTimeout(next,u.text.length*300+1500); };
     u.onend=u.onerror=next;
     lineTimer=setTimeout(()=>{ // chờ chút sau cancel rồi mới đọc
       tts.resume(); tts.speak(u);

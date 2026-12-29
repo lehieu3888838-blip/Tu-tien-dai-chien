@@ -3473,13 +3473,14 @@ function pvpMenu(){
       const heal=()=>{
         if(!alive()||s0.conn&&s0.conn.open) return;
         if(!s0.peer||s0.peer.destroyed) return open();
-        if(s0.peer.disconnected) s0.peer.reconnect(); else if(!host) join();
+        if(s0.peer.disconnected) s0.peer.reconnect(); else if(!host&&s0.peer.open) join();
       };
-      const join=()=>{ const stale=s0.conn; s0.conn=null; if(stale) stale.close(); wire(s0.peer.connect('tutien-solo-'+code,{reliable:true})) };
+      const join=()=>{ const stale=s0.conn; s0.conn=null; if(stale) stale.close(); wire(s0.peer.connect('tutien-solo-'+code,{reliable:true}));
+        const c=s0.conn; setTimeout(()=>{ if(!alive()||s0.conn!==c||c.open) return; if(++tries>5) return st('Không kết nối được. Hai máy thử dùng chung Wi-Fi rồi vào lại.'); st('Đang thử lại…'); s0.conn=null; const old=s0.peer; s0.peer=null; old.destroy(); open() },9000) };
       const open=()=>{
-        const peer=s0.peer=host?new Peer('tutien-solo-'+code):new Peer();
+        const peer=s0.peer=host?newPeer('tutien-solo-'+code):newPeer();
         peer.on('open',()=>{ if(host) st('Mã phòng: '+code+' · đang chờ bạn vào…'); else join() });
-        peer.on('disconnected',()=>{ if(alive()) later(1000) });
+        peer.on('disconnected',()=>{ if(alive()&&s0.peer===peer) later(1000) });
         peer.on('error',()=>{ if(!alive()) return; if(++tries>20) return st('Không kết nối được. Kiểm tra mã phòng và mạng rồi thử lại.'); st(host?'Mã phòng: '+code+' · đang kết nối lại…':'Đang thử lại… chủ phòng hãy mở lại game.'); later(2500) });
         if(host) peer.on('connection',c=>{ if(!s0.conn||!s0.conn.open) wire(c); else c.close() });
       };
@@ -3511,6 +3512,9 @@ const seat=(p,id)=>({id,name:cleanName(p.name),ci:num(p.ci,0,3),skin:num(p.skin,
 function bagText(){ return Object.keys(ITEMS).filter(k=>bag[k]>0).map(k=>ITEMS[k][0]+' '+ITEMS[k][1]+' ×'+bag[k]).join(' · ') }
 
 /* ---------- kết nối ---------- */
+/* Mạng 4G hay chặn kết nối trực tiếp: có máy chủ TURN riêng thì điền vào đây, ví dụ {urls:'turn:...',username:'...',credential:'...'} */
+const TURN=[];
+const newPeer=id=>{ const o=TURN.length?{config:{iceServers:[{urls:'stun:stun.l.google.com:19302'},...TURN]}}:{}; return id?new Peer(id,o):new Peer(o) };
 function loadPeer(ok,fail){
   if(window.Peer) return ok();
   const sc=document.createElement('script'); sc.src='https://cdnjs.cloudflare.com/ajax/libs/peerjs/1.5.4/peerjs.min.js'; sc.onload=ok; sc.onerror=fail; document.head.append(sc);
@@ -3521,7 +3525,7 @@ const toHost=m=>send(R.conn,m);
 
 function roomLeave(){
   const v=R; if(!v) return; R=null;
-  clearTimeout(v.timer); clearTimeout(v.endTimer);
+  clearTimeout(v.timer); clearTimeout(v.wait); clearTimeout(v.endTimer);
   document.removeEventListener('visibilitychange',v.back);
   try{v.peer&&v.peer.destroy()}catch(e){}
   ci=v.myCi; if(ci<4) Object.assign(chars[ci],lookOf(ci,skinOf[ci]));
@@ -3542,26 +3546,40 @@ function roomOpen(host,code){
     if(!alive()) return;
     if(!r.peer||r.peer.destroyed) return open();
     if(r.peer.disconnected) r.peer.reconnect();
-    else if(!host&&!(r.conn&&r.conn.open)) join();
+    else if(!host&&r.peer.open&&!(r.conn&&r.conn.open)) join();
+  };
+  // khách: quá 9 giây chưa vào được thì bỏ kết nối cũ, tạo kết nối mới
+  const watch=()=>{
+    if(host) return;
+    clearTimeout(r.wait);
+    r.wait=setTimeout(()=>{
+      if(!alive()||r.conn&&r.conn.open) return;
+      clearTimeout(r.timer);
+      const old=r.peer; r.peer=null; r.conn=null; try{old&&old.destroy()}catch(e){}
+      if(++r.slow>=5){ r.fail=true; return roomPage() }
+      roomPage(); open();
+    },9000);
   };
   const join=()=>{
     const stale=r.conn; r.conn=null; if(stale) stale.close();
     const c=r.conn=r.peer.connect('tutien-room-'+code,{reliable:true});
-    c.on('open',()=>{ if(!alive()||r.conn!==c) return; r.tries=0; send(c,{t:'hello',...profile()}) });
+    c.on('open',()=>{ if(!alive()||r.conn!==c) return; clearTimeout(r.wait); r.tries=r.slow=0; r.fail=false; send(c,{t:'hello',...profile()}) });
     c.on('data',m=>{ if(alive()&&r.conn===c) fromHost(m) });
     c.on('close',()=>{ if(alive()&&r.conn===c&&r.st) roomQuit('Chủ phòng đã đóng phòng hoặc mất kết nối.') });
   };
   const open=()=>{
-    const peer=r.peer=host?new Peer('tutien-room-'+code):new Peer();
-    peer.on('open',()=>{ if(!alive()) return; if(host){ r.open=true; roomPage() } else join() });
-    peer.on('disconnected',()=>{ if(alive()) later(1000) });
-    peer.on('error',()=>{ if(!alive()) return; if(++r.tries>12){ r.fail=true; return roomPage() } later(2500) });
+    const peer=r.peer=host?newPeer('tutien-room-'+code):newPeer();
+    watch();
+    peer.on('open',()=>{ if(!alive()||r.peer!==peer) return; if(host){ r.open=true; r.fail=false; r.tries=0; roomPage() } else { join(); watch() } });
+    peer.on('disconnected',()=>{ if(alive()&&r.peer===peer) later(1000) });
+    peer.on('error',()=>{ if(!alive()||r.peer!==peer) return; if(++r.tries>12){ r.fail=true; return roomPage() } later(2500) });
     if(host) peer.on('connection',c=>{
       c.on('data',m=>{ if(alive()) fromGuest(c,m) });
       c.on('close',()=>{ if(alive()) dropGuest(c) });
     });
   };
-  r.back=()=>{ if(alive()&&!document.hidden){ r.tries=0; later(500) } };
+  r.slow=0;
+  r.back=()=>{ if(alive()&&!document.hidden){ r.tries=r.slow=0; if(r.fail){ r.fail=false; roomPage(); if(!host) watch() } later(500) } };
   document.addEventListener('visibilitychange',r.back);
   roomPage();
   loadPeer(()=>{ if(alive()) open() },()=>{ if(alive()){ r.fail=true; roomPage() } });
@@ -3650,8 +3668,8 @@ function roomPage(){
       },'gold');
     }
   } else el('div','code',R.code);
-  if(R.fail){ el('p','warn','Không kết nối được. Kiểm tra mạng và mã phòng rồi thử lại.'); btn('Rời phòng',()=>roomQuit()); return }
-  if(!R.st||R.host&&!R.open){ el('p','warn',R.host?'Đang tạo phòng…':'Đang vào phòng…'); btn('Huỷ',()=>roomQuit()); return }
+  if(R.fail){ el('p','warn','Không kết nối được. Chủ phòng phải đang mở game. Nếu vẫn lỗi, hai máy dùng chung Wi-Fi hoặc một máy phát 4G cho máy kia.'); if(!R.host) btn('🔄 Thử lại',()=>roomOpen(false,R.code),'gold'); btn('Rời phòng',()=>roomQuit()); return }
+  if(!R.st||R.host&&!R.open){ el('p','warn',R.host?'Đang tạo phòng…':'Đang vào phòng…'+(R.slow?' (thử lại lần '+R.slow+')':'')); btn('Huỷ',()=>roomQuit()); return }
   const s=R.st, me=s.slots[R.me], boss=s.mode==='boss';
   if(!me) return;
   let row=el('div','row2');
